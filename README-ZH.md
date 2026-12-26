@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>版本 1.43 · 游戏版本 <code>1794606036</code> · VODKA + ViceHook 或 VISE · 模组作者 <b>Dimouch-Mod</b><br>
+  <sub>版本 1.44 · 游戏版本 <code>1794606036</code> · VODKA + ViceHook 或 VISE · 模组作者 <b>Dimouch-Mod</b><br>
   LeonidaInteractiveMap 1.0.0 的非官方衍生版本（<a href="#许可与致谢">致谢</a>）</sub>
 </p>
 
@@ -78,7 +78,7 @@
 <summary><b>更新、检查、卸载、VISE</b></summary>
 
 - **使用 VISE**（推荐）：把同样的文件复制到 `plugins` 文件夹，而不是 `mods`。日志文件是 `vodka.exe` 旁边的 `vise.log`；模组的日志行以 `[ViceHook] [LeonidaMap]` 开头。已用 VISE 0.9.1 测试。
-- **检查是否在运行**：`mods\ViceHook.log` 中有一行 `Initializing LeonidaNativeMap v1.43`。
+- **检查是否在运行**：`mods\ViceHook.log` 中有一行 `Initializing LeonidaNativeMap v1.44`。
 - **更新**：关闭游戏，替换 `LeonidaNativeMap.asi` 以及 `data` 和 `icons` 文件夹。保留 `LeonidaNativeMap.ini`、`filters.txt`、`presets.txt`、`progress.json` 和 `learned_items.txt`。里面保存着你的设置、筛选、预设、进度和已学到的对应关系。
 - **一次只用一个地图模组**：删除 `LeonidaMap.asi`（原版）以及本模组用其他名字保存的旧副本。否则它们也会一起被载入。
 - **你的进度**保存在 `LeonidaMap\progress.json`，旁边还有一份备份（`progress.json.bak`）。想从零开始，就关闭游戏并删除这两个文件。
@@ -211,16 +211,17 @@
 
 ### 一起测试过的模组
 
-它们与地图在同一次游戏中一起运行，VISE 日志中没有错误（2026 年 12 月 25 日，地图 1.41）。点击名称即可打开模组页面。
+它们与地图在同一次游戏中一起运行，VISE 日志中没有错误（2026 年 12 月 26 日，地图 1.44）。点击名称即可打开模组页面。
 
 | 模组 | 测试版本 | 用途 |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.0.2 | 运行游戏 |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | 让其他模组运行 |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | 运行游戏 |
+| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | 让其他模组运行 |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | 选项与修改器菜单 |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | 用手机购买房屋、汽车和商铺 |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | 用手柄切换第一人称视角 |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | 游戏内成就 |
+| [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | 在电台轮盘中加入 Spotify 电台 |
 
 [避免冲突的设置（英文）](docs/MODS-COMPATIBLES.md#english)
 

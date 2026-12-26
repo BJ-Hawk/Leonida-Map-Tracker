@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Stand: Version 1.43 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
+  <sub>Stand: Version 1.44 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
   Inoffizielle Weiterentwicklung von LeonidaInteractiveMap 1.0.0 (<a href="#lizenzen-und-dank">Dank</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 <summary><b>Aktualisieren, prüfen, entfernen, VISE</b></summary>
 
 - **Mit VISE** (empfohlen): Kopiere dieselben Dateien in den Ordner `plugins` statt `mods`. Das Protokoll ist dann `vise.log` neben `vodka.exe`; die Zeilen der Mod beginnen mit `[ViceHook] [LeonidaMap]`. Getestet mit VISE 0.9.1.
-- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.43`.
+- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.44`.
 - **Aktualisieren:** Beende das Spiel und ersetze `LeonidaNativeMap.asi` sowie die Ordner `data` und `icons`. Behalte `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` und `learned_items.txt`. Darin stecken deine Einstellungen, Filter, Vorlagen, dein Fortschritt und die gelernten Zuordnungen.
 - **Nur eine Karten-Mod auf einmal:** Entferne `LeonidaMap.asi` (die ursprüngliche Ausgabe) und ältere Kopien dieser Mod unter anderem Namen. Sie würden sonst mitgeladen.
 - **Dein Fortschritt** liegt in `LeonidaMap\progress.json`, daneben eine Sicherung (`progress.json.bak`). Um bei null zu beginnen, beende das Spiel und lösche beide.
@@ -211,16 +211,17 @@ Mit einem anderen Build schalten sich Kartenanzeige, Abgleich und Minimap-Symbol
 
 ### Zusammen getestete Mods
 
-Sie liefen mit der Karte in derselben Spielsitzung, ohne Fehler im Protokoll von VISE (25. Dezember 2026, Karte 1.41). Ein Klick auf den Namen öffnet die Seite der Mod.
+Sie liefen mit der Karte in derselben Spielsitzung, ohne Fehler im Protokoll von VISE (26. Dezember 2026, Karte 1.44). Ein Klick auf den Namen öffnet die Seite der Mod.
 
 | Mod | Getestete Version | Wozu sie dient |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.0.2 | Startet das Spiel |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Lässt die anderen Mods laufen |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Startet das Spiel |
+| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Lässt die anderen Mods laufen |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Options- und Trainer-Menü |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Häuser, Autos und Geschäfte über das Handy kaufen |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Egoperspektive mit dem Controller |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Erfolge im Spiel |
+| [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify als Sender im Radio-Rad |
 
 [Einstellungen, die Konflikte vermeiden (Englisch)](docs/MODS-COMPATIBLES.md#english)
 

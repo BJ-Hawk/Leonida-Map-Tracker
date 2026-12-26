@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Wersja 1.43 · build gry <code>1794606036</code> · VODKA + ViceHook albo VISE · mod autorstwa <b>Dimouch-Mod</b><br>
+  <sub>Wersja 1.44 · build gry <code>1794606036</code> · VODKA + ViceHook albo VISE · mod autorstwa <b>Dimouch-Mod</b><br>
   Nieoficjalna kontynuacja LeonidaInteractiveMap 1.0.0 (<a href="#licencje-i-podziękowania">podziękowania</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ Mod przetestowano z ViceHook 0.10.0 i 0.3.3.
 <summary><b>Aktualizacja, sprawdzanie, usuwanie, VISE</b></summary>
 
 - **Z VISE** (polecane): skopiuj te same pliki do folderu `plugins` zamiast `mods`. Dziennik to wtedy `vise.log` obok `vodka.exe`; wiersze moda zaczynają się od `[ViceHook] [LeonidaMap]`. Przetestowane z VISE 0.9.1.
-- **Czy działa?** W `mods\ViceHook.log` jest wiersz `Initializing LeonidaNativeMap v1.43`.
+- **Czy działa?** W `mods\ViceHook.log` jest wiersz `Initializing LeonidaNativeMap v1.44`.
 - **Aktualizacja:** zamknij grę i podmień `LeonidaNativeMap.asi` oraz foldery `data` i `icons`. Zachowaj `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` i `learned_items.txt`. Są w nich twoje ustawienia, filtry, zestawy, postępy i wyuczone dopasowania.
 - **Tylko jeden mod mapy naraz:** usuń `LeonidaMap.asi` (oryginalne wydanie) i starsze kopie tego moda pod inną nazwą. Inaczej wczytają się razem z nim.
 - **Twoje postępy** są w `LeonidaMap\progress.json`, obok kopia zapasowa (`progress.json.bak`). Żeby zacząć od zera, zamknij grę i usuń oba pliki.
@@ -211,16 +211,17 @@ Przy innym buildzie wyświetlanie na mapie, synchronizacja i ikony na minimapie 
 
 ### Mody przetestowane razem
 
-Działały z mapą w tej samej sesji gry, bez błędów w dzienniku VISE (25 grudnia 2026, mapa 1.41). Kliknij nazwę, aby otworzyć stronę moda.
+Działały z mapą w tej samej sesji gry, bez błędów w dzienniku VISE (26 grudnia 2026, mapa 1.44). Kliknij nazwę, aby otworzyć stronę moda.
 
 | Mod | Testowana wersja | Do czego służy |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.0.2 | Uruchamia grę |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Uruchamia pozostałe mody |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Uruchamia grę |
+| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Uruchamia pozostałe mody |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Menu opcji i trainer |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Domy, samochody i firmy kupowane przez telefon |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Widok z pierwszej osoby na padzie |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Osiągnięcia w grze |
+| [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify jako stacja na kole radiowym |
 
 [Ustawienia, które zapobiegają konfliktom (po angielsku)](docs/MODS-COMPATIBLES.md#english)
 

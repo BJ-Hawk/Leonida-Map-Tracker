@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versão 1.43 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
+  <sub>Versão 1.44 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
   Continuação não oficial do LeonidaInteractiveMap 1.0.0 (<a href="#licenças-e-créditos">créditos</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ O mod foi testado com ViceHook 0.10.0 e 0.3.3.
 <summary><b>Atualizar, verificar, remover, VISE</b></summary>
 
 - **Com o VISE** (recomendado): copie os mesmos arquivos para a pasta `plugins` em vez de `mods`. O log passa a ser `vise.log`, ao lado de `vodka.exe`; as linhas do mod começam com `[ViceHook] [LeonidaMap]`. Testado com VISE 0.9.1.
-- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.43`.
+- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.44`.
 - **Atualizar:** feche o jogo e substitua `LeonidaNativeMap.asi` e as pastas `data` e `icons`. Mantenha `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` e `learned_items.txt`. Neles ficam suas configurações, filtros, predefinições, seu progresso e as associações aprendidas.
 - **Só um mod de mapa por vez:** remova `LeonidaMap.asi` (a versão original) e cópias antigas deste mod com outro nome. Senão, elas também seriam carregadas.
 - **Seu progresso** fica em `LeonidaMap\progress.json`, com uma cópia de segurança ao lado (`progress.json.bak`). Para começar do zero, feche o jogo e apague os dois.
@@ -211,16 +211,17 @@ Com outro build, a exibição no mapa, a sincronização e os ícones do minimap
 
 ### Mods testados juntos
 
-Rodaram com o mapa na mesma sessão de jogo, sem erros no log do VISE (25 de dezembro de 2026, mapa 1.41). Clique em um nome para abrir a página do mod.
+Rodaram com o mapa na mesma sessão de jogo, sem erros no log do VISE (26 de dezembro de 2026, mapa 1.44). Clique em um nome para abrir a página do mod.
 
 | Mod | Versão testada | Para que serve |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.0.2 | Roda o jogo |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Faz os outros mods funcionarem |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Roda o jogo |
+| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Faz os outros mods funcionarem |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Menu de opções e trapaças |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Casas, carros e negócios para comprar pelo celular |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Primeira pessoa no controle |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Conquistas dentro do jogo |
+| [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify como estação na roda de rádio |
 
 [Configurações para evitar conflitos (em inglês)](docs/MODS-COMPATIBLES.md#english)
 

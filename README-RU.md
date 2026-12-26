@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Версия 1.43 · сборка игры <code>1794606036</code> · VODKA + ViceHook или VISE · мод от <b>Dimouch-Mod</b><br>
+  <sub>Версия 1.44 · сборка игры <code>1794606036</code> · VODKA + ViceHook или VISE · мод от <b>Dimouch-Mod</b><br>
   Неофициальное продолжение LeonidaInteractiveMap 1.0.0 (<a href="#лицензии-и-благодарности">благодарности</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@
 <summary><b>Обновление, проверка, удаление, VISE</b></summary>
 
 - **С VISE** (рекомендуется): копируй те же файлы в папку `plugins`, а не `mods`. Журнал тогда `vise.log` рядом с `vodka.exe`; строки мода начинаются с `[ViceHook] [LeonidaMap]`. Проверено с VISE 0.9.1.
-- **Проверить, что мод работает:** в `mods\ViceHook.log` есть строка `Initializing LeonidaNativeMap v1.43`.
+- **Проверить, что мод работает:** в `mods\ViceHook.log` есть строка `Initializing LeonidaNativeMap v1.44`.
 - **Обновление:** закрой игру и замени `LeonidaNativeMap.asi`, а также папки `data` и `icons`. Оставь `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` и `learned_items.txt`. В них твои настройки, фильтры, наборы, прогресс и выученные соответствия.
 - **Только один мод карты за раз:** удали `LeonidaMap.asi` (исходную версию) и старые копии этого мода под другим именем. Иначе они тоже загрузятся.
 - **Твой прогресс** хранится в `LeonidaMap\progress.json`, рядом лежит резервная копия (`progress.json.bak`). Чтобы начать с нуля, закрой игру и удали оба файла.
@@ -211,16 +211,17 @@
 
 ### Моды, проверенные вместе
 
-Они работали с картой в одной игровой сессии, без ошибок в журнале VISE (25 декабря 2026, карта 1.41). Нажми на название, чтобы открыть страницу мода.
+Они работали с картой в одной игровой сессии, без ошибок в журнале VISE (26 декабря 2026, карта 1.44). Нажми на название, чтобы открыть страницу мода.
 
 | Мод | Проверенная версия | Для чего нужен |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.0.2 | Запускает игру |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Обеспечивает работу других модов |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Запускает игру |
+| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Обеспечивает работу других модов |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Меню настроек и читов |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Дома, машины и бизнесы, которые можно купить через телефон |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Вид от первого лица на геймпаде |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Достижения в игре |
+| [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify как станция на колесе радио |
 
 [Настройки, которые помогают избежать конфликтов (на английском)](docs/MODS-COMPATIBLES.md#english)
 

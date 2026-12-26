@@ -40,7 +40,8 @@ public:
 private:
     static bool needsLiveRedraw(const OverlayAppState& st) {
         // While playing too only what changes is drawn: the minimap keeps the window shown (#10)
-        return st.menuOpen || st.padMenuOpen || st.pinnedMarker.valid() || st.toastTimer > 0.0 ||
+        return st.menuOpen || st.padMenuOpen || (st.pinnedMarker.valid() && !markersHidden(st)) ||
+               st.toastTimer > 0.0 ||
                (st.liveWorld && st.mapPadHolding != 0);
     }
 
@@ -91,6 +92,9 @@ private:
         }
     };
 
+    // The map open with the markers hidden (O): the banner is all there is, and it does not follow the map (#30)
+    static bool markersHidden(const OverlayAppState& st) { return st.nativeMap.active && !st.cfg.overlayEnabled; }
+
     // While playing, nothing but the player's place and the minimap's is not as it was drawn
     bool onlyMoved(const Picture& now) const {
         if (now.mapActive || m_last.mapActive) return false;
@@ -118,11 +122,12 @@ private:
             p.camZoom = st.nativeMap.camZoom;
         }
         p.inInterior = st.nativeMap.inInterior;
+        p.pinFade = p.liveMap ? 1.0f : st.pinFade;
     }
 
     static Picture picture(const OverlayAppState& st, const PlayerTelemetry& tel, int viewW, int viewH) {
         Picture p;
-        captureMapView(p, st);
+        if (!markersHidden(st)) captureMapView(p, st);
         p.viewW = viewW;
         p.viewH = viewH;
         p.hovered = st.hoveredMarker;
@@ -145,7 +150,6 @@ private:
         p.trackerY = st.cfg.trackerY;
         p.iconScale = st.cfg.iconScale;
         p.uiScale = st.cfg.uiScale;
-        p.pinFade = p.liveMap ? 1.0f : st.pinFade;
         p.iconStyle = st.cfg.iconStyle;
         p.iconSet = st.cfg.iconSet;
         p.opacity = st.cfg.overlayOpacity;
