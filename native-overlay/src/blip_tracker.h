@@ -429,6 +429,12 @@ public:
         }
         return true;
     }
+#else
+    // PengVIn fades icons in the overlay. It has no native pictures to update.
+    bool fading() const { return false; }
+    void requestFade(const MapPinView&, const MapPinView&) {}
+    bool advanceFade(const LiveMapPool&, const MapPinView&, double,
+                     const std::unordered_set<uint64_t>&, const std::vector<PausePin>&) { return true; }
 #endif
 
     size_t present(const LiveMapPool& pool, MapPinView view, size_t& skipped,
