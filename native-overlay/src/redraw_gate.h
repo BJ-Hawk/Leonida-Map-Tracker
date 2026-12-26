@@ -41,7 +41,7 @@ private:
     static bool needsLiveRedraw(const OverlayAppState& st) {
         // While playing too only what changes is drawn: the minimap keeps the window shown (#10)
         return st.menuOpen || st.padMenuOpen || st.pinnedMarker.valid() || st.toastTimer > 0.0 ||
-               st.cfg.cursorProbe > 0 || (st.liveWorld && st.mapPadHolding != 0);
+               (st.liveWorld && st.mapPadHolding != 0);
     }
 
     struct Picture {

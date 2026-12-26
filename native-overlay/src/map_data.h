@@ -29,6 +29,7 @@ struct Category {
     bool enabled = false;
     int totalCount = 0;
     int collectedCount = 0;
+    std::string nativeIcon;  // shared by categories using the same atlas cell
 };
 
 struct CategoryGroup {

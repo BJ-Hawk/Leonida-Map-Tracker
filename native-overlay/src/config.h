@@ -69,6 +69,8 @@ struct Config {
     MapSource source       = MapSource::MapGenie;
     bool sourceInIni       = false;  // "source" read from the .ini: the language does not choose it
     bool overlayEnabled    = true;
+    bool nativeMapPins     = true;   // pause map only, independent of VISE icons on the minimap
+    bool overlayOverflow   = false;  // draw only visible pins that lost a native slot
     bool showDetailOnHover = true;
     bool hideCollected     = false;
     bool showNearbyHud     = false;
@@ -92,8 +94,7 @@ struct Config {
     bool liveWorldPins(bool viseReady, bool supported) const {
         // A radius blip uses a different game record. Leave those to the script.
         // The pause map is independent of the selected HUD minimap mode.
-        return supported && viseReady && viseIcons && cursorProbe < 3 &&
-               searchCircleM == 0;
+        return supported && viseReady && viseIcons && searchCircleM == 0;
     }
     MinimapRenderer minimapRenderer(bool viseReady, bool supported = false) const {
         if (minimapMode == MinimapMode::Game)
@@ -101,7 +102,7 @@ struct Config {
         if (minimapMode != MinimapMode::Mod) return MinimapRenderer::None;
         if (liveWorldPins(viseReady, supported)) return MinimapRenderer::GameWithIcons;
         if (!overlayEnabled) return MinimapRenderer::None;
-        // Keep the original calibration path for non-VISE builds and research.
+        // Use the calibrated overlay when native icons are unavailable.
         return MinimapRenderer::Overlay;
     }
     // Part of the radar's 994 x 624 target the HUD frame shows, 0..1 (measured in game against the game's own blips)
@@ -110,19 +111,7 @@ struct Config {
     float minimapAnchorX = 0.5f, minimapAnchorY = 0.755f;  // the game's arrow, 0..1 of the frame (measured in game)
     // How far the HUD moves the minimap at a full "look left/right" (screen heights)
     float minimapSwayX = -0.0188f, minimapSwayY = 0.0070f;
-    // Research: 1 marks the map centre and pan target on the map, 2 also logs map object changes (cursor_probe.txt).
-    // Only in a build made with LMAP_RESEARCH (build-fr/compile-local.cmd, never the published one): 3 also copies
-    // the radar's memory every second and keeps the game's blips (minimap_probe, about 44 MB), 4 does it ten times
-    // a second with the minimap's turn at every read (about 131 MB)
-#ifdef LMAP_RESEARCH
-    static constexpr int kCursorProbeMax = 4;
-#else
-    static constexpr int kCursorProbeMax = 2;
-#endif
-    int cursorProbe = 0;
     int overlayCopy = -1;  // picture copied to the window (as under Wine): 1 always, 0 not for ReShade, -1 the mod decides (reshade.h)
-    bool statProbe = false;  // research: read the statistics of data/stat_probe.txt once, results to stat_probe_results.txt
-    bool minimapBlipCatalog = false;  // research: show the candidates of data/minimap_catalog.txt around the player once
     float trackerX         = -1.0f;  // free position in DIPs after a mouse drag; negative = use trackerCorner
     float trackerY         = -1.0f;
     int trackerCorner      = 1;  // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right

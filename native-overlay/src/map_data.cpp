@@ -1,4 +1,5 @@
 #include "map_data.h"
+#include "icon_pixels.h"
 #include "game_progress.h"
 #include "search_circle.h"
 #include "json_mini.h"
@@ -359,7 +360,10 @@ int MapDataStore::loadOwnIcons(const std::filesystem::path& path) {
         Dataset& ds = source == "mg" ? mapgenie : gamersky;
         const auto it = ds.catIdToIndex.find(id);
         if (it == ds.catIdToIndex.end()) continue;
-        ds.categories[it->second].ownRect = r;
+        auto& category = ds.categories[it->second];
+        category.ownRect = r;
+        category.nativeIcon = viseIconName("cell", std::to_string(r.x) + "," + std::to_string(r.y)
+                                           + "," + std::to_string(r.w) + "," + std::to_string(r.h));
         ++served;
     }
     return served;

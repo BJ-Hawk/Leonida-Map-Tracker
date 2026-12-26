@@ -20,6 +20,7 @@
 #include "native_map_cam.h"
 #include "pad_menu.h"
 #include "pause_map_mask.h"
+#include "pause_pin_selection.h"
 #include "shared_state.h"
 #include "ui_strings.h"
 
@@ -104,6 +105,8 @@ enum ButtonId : int {
 
     // Settings items (clickable + keyboard adjustable)
     SET_OVERLAY_ENABLED = 40,
+    SET_PAUSE_MAP_RENDERER = 161,
+    SET_PAUSE_MAP_OVERFLOW = 162,
     SET_DETAIL_ON_HOVER = 41,
     SET_HIDE_COLLECTED = 42,
     SET_SHOW_BANNER = 43,
@@ -221,6 +224,11 @@ struct OverlayAppState {
     NativeMapSnapshot nativeMap;
     PauseMapMask mapMask;
     bool mapMaskChanged = false;
+    void updatePauseMask(float w, float h, PauseRail rail) {
+        // An empty rail still masks the header, hints and compact filter list.
+        mapMask = PauseMapMask::layout(w, h, rail);
+        mapMaskChanged = true;
+    }
     int autoSyncDelayMs = 40;  // measured delay, never written over the player's own setting
 
     int syncDelayMs() const { return cfg.autoSync ? autoSyncDelayMs : cfg.syncDelayMs; }
@@ -241,12 +249,95 @@ struct OverlayAppState {
     std::vector<std::pair<double, double>> gameBlipSpots;
     uint64_t gameBlipRevision = 0;
     std::unordered_set<uint64_t> gamePinIds;
+    std::unordered_set<uint64_t> overflowPinIds;
+    PausePinSelection pauseSelection;
+    std::array<std::vector<uint32_t>, 2> pauseIndices;
+    MapSource indexedSource{};
+    int indexedDistrict = -2;
+    uint64_t indexedCollection = 0;
+    bool indexedHide = false;
+    bool usePauseIndex = false, verifyOwners = true, ownersMatch = false;
+
+    // Dataset order stays fixed while filters change the sorted list of choices.
+    void indexPauseChoices() {
+        for (const Dataset* ds : {&data.gamersky, &data.mapgenie}) {
+            auto& indices = pauseIndices[static_cast<size_t>(ds->source)];
+            indices.clear();
+            indices.reserve(ds->markers.size());
+            for (const auto& m : ds->markers)
+                indices.push_back(pauseSelection.indexFor(std::hash<std::string>{}(m.progressKey)));
+        }
+        indexedCollection = data.collectionRevision;
+        indexedSource = cfg.source;
+        indexedDistrict = data.districtFilter;
+        indexedHide = hidingCollected();
+        verifyOwners = true;
+    }
+    bool indexedViewMatches() const {
+        return indexedSource == cfg.source && indexedDistrict == data.districtFilter &&
+               indexedCollection == data.collectionRevision && indexedHide == hidingCollected() &&
+               pauseSelection.matches(nativeMap, cfg.offsetWx, cfg.offsetWy);
+    }
+    size_t overflowCount() const {
+        if (!cfg.overlayOverflow) return 0;
+        return usePauseIndex ? pauseSelection.overflowCount() : overflowPinIds.size();
+    }
+    // Only the overlay thread reads these arrays. Unpublished or stale owners
+    // must use actual game IDs, including while the game is rebuilding the pool.
+    void resolvePauseLayers(bool ready, bool ranked, bool pending) {
+        const bool previous = usePauseIndex;
+        waitingPins = ready && pauseSelection.waitingCount() != 0;
+        usePauseIndex = ready && !pending && pauseSelection.limited() && pauseSelection.capacity() &&
+                        indexedViewMatches();
+        if (usePauseIndex && verifyOwners) {
+            ownersMatch = pauseSelection.ownsWinners(gamePinIds);
+            verifyOwners = false;
+        }
+        usePauseIndex &= ownersMatch;
+        if (!usePauseIndex && ready && cfg.overlayOverflow && pauseSelection.overflowCount()) {
+            if (ranked || previous || overflowPinIds.empty()) pauseSelection.collectOverflow(overflowPinIds);
+        } else if (!overflowPinIds.empty()) overflowPinIds.clear();
+    }
     bool liveWorld = false;
     bool drawMissingPins = false;
-    bool nativeOnly() const { return liveWorld && !drawMissingPins; }
+    bool waitingPins = false;
+    bool nativePauseMap() const { return liveWorld && cfg.nativeMapPins; }
+    bool nativeOnly() const {
+        return nativePauseMap() && !drawMissingPins && !waitingPins && !overflowCount();
+    }
+    // The title anchors a coordinate blip below its picture. At 1x the
+    // centre is 21 units above the projected point on a 1234-high map.
+    // Apply this in screen space only, to both icons and their hit targets.
+    float pausePinLift() const { return liveWorld ? viewH * MapPinView::anchorLift : 0.f; }
+    bool projectPausePin(double wx, double wy, float& sx, float& sy) const {
+        if (!nativeMap.projectWorldToDip(wx, wy, viewW, viewH, sx, sy)) return false;
+        sy -= pausePinLift();
+        return true;
+    }
     bool liveDrawDistricts = false;
+    bool patchGamePins(SharedBridge& bridge, const std::vector<SharedBridge::PinEdit>& updates) {
+        const auto count = pauseSelection.capacity();
+        if (!usePauseIndex || !ownersMatch || !indexedViewMatches() || updates.empty() ||
+            gamePinIds.size() != count || gameBlipSpots.size() != count ||
+            updates.size() != pauseSelection.entering.size()) return false;
+        for (const auto& edit : updates)
+            if (!gamePinIds.contains(edit.previous) || gamePinIds.contains(edit.next.markerId)) return false;
+        if (!bridge.patchGamePins(updates, count)) return false;
+        // The previous set was verified and every entering and leaving ID
+        // has been applied once. Preserve the order used by the hit test.
+        for (const auto& edit : updates) {
+            auto node = gamePinIds.extract(edit.previous);
+            node.value() = edit.next.markerId;
+            gamePinIds.insert(std::move(node));
+            gameBlipSpots[edit.ordinal] = {edit.next.x,edit.next.y};
+        }
+        ++gameBlipRevision;
+        verifyOwners = false;
+        return true;
+    }
     void setGamePins(const std::vector<SharedBridge::GamePin>& pins) {
         ++gameBlipRevision;
+        verifyOwners = true;
         gamePinIds.clear();
         gameBlipSpots.clear();
         gamePinIds.reserve(pins.size());
@@ -256,12 +347,24 @@ struct OverlayAppState {
             gameBlipSpots.emplace_back(pin.x, pin.y);
         }
     }
-    // The game shows its own blip for this marker: on its map the mod's pin under it would be a second icon
+    // Real game ownership wins during a handoff. A pending native pin is
+    // neither an overflow icon nor a clickable target until it is published.
+    enum class PinLayer { Hidden, Game, Overlay };
+    PinLayer pinLayer(const Marker& m) const {
+        const bool managed = nativePauseMap() && !drawMissingPins;
+        if (!managed && gamePinIds.empty()) return PinLayer::Overlay;
+        const auto id = std::hash<std::string>{}(m.progressKey);
+        if (gamePinIds.contains(id)) return PinLayer::Game;
+        if (waitingPins) {
+            const auto* p = pauseSelection.point(pauseSelection.indexFor(id));
+            if (p && p->waiting) return PinLayer::Overlay;
+        }
+        if (!managed || (cfg.overlayOverflow && (usePauseIndex ? pauseSelection.overLimit(id)
+                                                               : overflowPinIds.contains(id)))) return PinLayer::Overlay;
+        return PinLayer::Hidden;
+    }
     bool underGameBlip(const Marker& m) const {
-        // The game owns both collection states in live mode, even while the script
-        // is registering them. Never flash the old topmost layer in a gap.
-        return nativeOnly() ||
-               (!gamePinIds.empty() && gamePinIds.contains(std::hash<std::string>{}(m.progressKey)));
+        return pinLayer(m) != PinLayer::Overlay;
     }
 
     // Control Menu & Interaction State (pure Keyboard & Mouse)
@@ -711,15 +814,16 @@ struct OverlayAppState {
             // Settings rows, by section; the icon style has its own buttons above the list
             const std::vector<int> sections[kSettingSections] = {
                 {SET_ICON_SET, SET_UI_SCALE, SET_ICON_SCALE, SET_OVERLAY_OPACITY, SET_SHOW_BANNER, SET_UI_LANGUAGE},
-                {SET_OVERLAY_ENABLED, SET_DETAIL_ON_HOVER, SET_PIN_REST, SET_HIDE_COLLECTED, SET_SEARCH_CIRCLE, SET_SHOW_DISTRICTS, SET_SHOW_TRACKER, SET_TRACKER_CORNER,
+                {SET_OVERLAY_ENABLED, SET_PAUSE_MAP_RENDERER, SET_DETAIL_ON_HOVER, SET_PIN_REST, SET_HIDE_COLLECTED,
+                 SET_SEARCH_CIRCLE, SET_SHOW_DISTRICTS, SET_SHOW_TRACKER, SET_TRACKER_CORNER,
                  SET_MINIMAP_MODE, SET_MINIMAP_SIZE, SET_MINIMAP_BLIPS, SET_SHOW_NEARBY_HUD},
                 {SET_KEY_0 + static_cast<int>(KeyAction::Menu), SET_KEY_0 + static_cast<int>(KeyAction::Collect),
                  SET_KEY_0 + static_cast<int>(KeyAction::Teleport), SET_KEY_0 + static_cast<int>(KeyAction::Overlay),
                  SET_KEY_0 + static_cast<int>(KeyAction::Source), SET_KEY_0 + static_cast<int>(KeyAction::Route),
                  SET_KEY_0 + static_cast<int>(KeyAction::Photo), SET_PAD_MENU, SET_KEYS_RESET},
                 {SET_GAME_SYNC, SET_COLLECT_SOUND, SET_SURVEYS, SET_RESTORE, SET_RESYNC},
-                {SET_AUTO_SYNC, SET_SYNC_DELAY_PLUS, SET_OFFSET_X_PLUS, SET_OFFSET_Y_PLUS, SET_OFFSET_RESET,
-                 SET_UPDATE_CHECK, SET_SETUP_GUIDE},
+                {SET_PAUSE_MAP_OVERFLOW, SET_AUTO_SYNC, SET_SYNC_DELAY_PLUS, SET_OFFSET_X_PLUS, SET_OFFSET_Y_PLUS,
+                 SET_OFFSET_RESET, SET_UPDATE_CHECK, SET_SETUP_GUIDE},
             };
             for (int s = 0; s < kSettingSections; ++s) {
                 MenuListRow head;
@@ -728,6 +832,8 @@ struct OverlayAppState {
                 menuRows.push_back(head);
                 if (!settingsOpen[s]) continue;
                 for (int id : sections[s]) {
+                    if (!liveWorld && id == SET_PAUSE_MAP_RENDERER) continue;
+                    if (id == SET_PAUSE_MAP_OVERFLOW && !nativePauseMap()) continue;
                     MenuListRow r;
                     r.kind = MenuListRow::Kind::SettingItem;
                     r.settingId = id;

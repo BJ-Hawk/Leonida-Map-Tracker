@@ -13,6 +13,7 @@
 #include "game_sync.h"
 #include "icon_pixels.h"
 #include "live_map_pins.h"
+#include "world_blips.h"
 
 namespace lmap {
 
@@ -161,6 +162,10 @@ struct SharedBridge {
 
     // Minimap blips: the overlay thread publishes the nearest uncollected
     // markers, the script thread keeps one game blip on each.
+    // Both live pools use VISE artwork and only allocate selected targets.
+    // While paused the overlay can change a slot's display, never its owner.
+    enum class PinPool { Legacy, Radar, World };
+    std::atomic<PinPool> appliedPool{PinPool::Legacy};
     struct MinimapTarget {
         uint64_t markerId = 0;  // the collectible, regardless of theme and search circle
         uint64_t id = 0;        // its current appearance
@@ -168,7 +173,6 @@ struct SharedBridge {
         double wy = 0.0;
         uint32_t style = 0;   // style hash, 0: the default style
         uint32_t sprite = 0;  // sprite hash, 0: the style's own icon
-        int rule = -1;        // index of the icon rule, for the log
         uint32_t label = 0;   // text key of the game's card, 0: none
         std::string name;     // the marker's own name for that card, in place of the key's text (blip_text.h); empty: the key's
         float radius = 0.0f;  // anti-spoiler: wx, wy are the centre of a search circle of this many metres; 0: none
@@ -187,6 +191,11 @@ struct SharedBridge {
         float x, y;
         bool operator==(const GamePin&) const = default;
     };
+    struct PinEdit {
+        size_t ordinal;
+        uint64_t previous;
+        GamePin next;
+    };
     std::vector<GamePin> gamePins;
     bool pinsChanged = false;
     std::atomic<bool> viseIcons{false};  // set by the script thread: VISE is there, targets carry their icon
@@ -195,15 +204,30 @@ struct SharedBridge {
     std::mutex liveMapMtx;
     BlipTracker* liveTracker = nullptr;
     MapPinView liveView{false}; // wait for the first overlay selection
+    std::atomic<size_t> liveSlots{0}; // script publishes the actual count as handles arrive or retire
+    // Last valid World limit, including our own handles, even in radar-only mode.
+    // The overlay needs this when the player broadens filters while scripts sleep.
+    std::atomic<size_t> worldAllowance{0};
+    WorldBlipPool liveBudget(PinPool mode, WorldBlipPool pool, size_t held) {
+        if (pool.valid()) {
+            pool.includeCompleted = true;
+            worldAllowance.store(pool.allowance(held), std::memory_order_release);
+        }
+        pool.includeCompleted = mode == PinPool::World;
+        return pool;
+    }
     std::unordered_set<uint64_t> liveCollected; // guarded by liveMapMtx
     std::unordered_set<uint64_t> liveNearest;   // independent of the pause overlay
     std::unordered_set<uint64_t> liveFiltered;  // map membership while the script sleeps
+    std::vector<PausePin> filterPins;  // selected positions and text, only rebuilt on a filter change
+    IconCatalog categoryIcons;  // complete category table, published once before any filtered targets
+    size_t mapGenieDesigns = 0;
     std::atomic<bool> liveSupported{false};
     std::atomic<bool> livePending{false};
     uint64_t liveRetryMs = 0;
     std::mutex minimapMtx;
     std::vector<MinimapTarget> minimapTargets;
-    bool worldTargets = false;
+    PinPool targetPool = PinPool::Legacy;
     uint64_t minimapVersion = 0;
 
     void setGamePins(std::vector<GamePin>&& pins) {
@@ -211,6 +235,17 @@ struct SharedBridge {
         if (gamePins == pins) return;
         gamePins = std::move(pins);
         pinsChanged = true;
+    }
+
+    // A paused pan already owns the display lock. Publish changed slots
+    // directly to its reader only when both still have the same baseline.
+    bool patchGamePins(const std::vector<PinEdit>& edits, size_t count) {
+        std::lock_guard<std::mutex> lk(minimapMtx);
+        if (pinsChanged || gamePins.size() != count) return false;
+        for (const auto& edit : edits)
+            if (edit.ordinal >= count || gamePins[edit.ordinal].markerId != edit.previous) return false;
+        for (const auto& edit : edits) gamePins[edit.ordinal] = edit.next;
+        return true;
     }
 
     bool takeGamePins(std::vector<GamePin>& out) {
@@ -221,19 +256,19 @@ struct SharedBridge {
         return true;
     }
 
-    void setMinimapTargets(std::vector<MinimapTarget>&& targets, bool world = false) {
+    void setMinimapTargets(std::vector<MinimapTarget>&& targets, PinPool pool = PinPool::Legacy) {
         std::lock_guard<std::mutex> lk(minimapMtx);
         minimapTargets = std::move(targets);
-        worldTargets = world;
+        targetPool = pool;
         ++minimapVersion;
     }
 
     // True (and out filled) when the list changed since seenVersion.
-    bool takeMinimapTargets(uint64_t& seenVersion, std::vector<MinimapTarget>& out, bool* world = nullptr) {
+    bool takeMinimapTargets(uint64_t& seenVersion, std::vector<MinimapTarget>& out, PinPool* pool = nullptr) {
         std::lock_guard<std::mutex> lk(minimapMtx);
         if (seenVersion == minimapVersion) return false;
         seenVersion = minimapVersion;
-        if (world) *world = worldTargets;
+        if (pool) *pool = targetPool;
         out = minimapTargets;
         return true;
     }

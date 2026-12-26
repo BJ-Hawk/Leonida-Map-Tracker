@@ -185,49 +185,6 @@ const MinimapIconRule* MinimapIconRules::match(const std::string& category, cons
     return nullptr;
 }
 
-bool parseStatProbeLine(const std::string& line, StatProbeEntry& out) {
-    std::istringstream in(line);
-    std::string label, type, base, qual;
-    if (!(in >> label >> type >> base >> qual) || label.empty() || label[0] == '#') return false;
-    if (type != "int" && type != "bool") return false;
-    auto hex = [](const std::string& text, uint32_t& value) {
-        if (text.size() < 3 || text.rfind("0x", 0) != 0) return false;
-        char* end = nullptr;
-        const unsigned long v = std::strtoul(text.c_str() + 2, &end, 16);
-        if (end == nullptr || *end != '\0') return false;
-        value = static_cast<uint32_t>(v);
-        return true;
-    };
-    StatProbeEntry e;
-    e.label = label;
-    e.isBool = type == "bool";
-    if (!hex(base, e.base) || !hex(qual, e.qualifier)) return false;
-    if (std::string owner; in >> owner) {
-        if (!hex(owner, e.owner)) return false;
-        e.hasOwner = true;
-    }
-    out = e;
-    return true;
-}
-
-bool StatWatch::changed(size_t index, int value, int& before) {
-    const auto [it, first] = m_last.emplace(index, value);
-    if (first || it->second == value) return false;
-    before = it->second;
-    it->second = value;
-    return true;
-}
-
-std::string statProbeGroup(const std::string& label) {
-    if (StatWatch::watched(label)) return label.substr(0, label.find('.', 4));
-    const size_t dot = label.rfind('.');
-    if (dot == std::string::npos || label.size() - dot - 1 != 8) return label;
-    for (size_t i = dot + 1; i < label.size(); ++i) {
-        if (!std::isxdigit(static_cast<unsigned char>(label[i]))) return label;
-    }
-    return label.substr(0, dot);
-}
-
 void LearnedItems::load(const std::filesystem::path& path) {
     m_path = path;
     m_keys.clear();

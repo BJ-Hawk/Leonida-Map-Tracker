@@ -18,12 +18,12 @@
 //
 // On PengVIn the same calls come by message from its own VISE (vise_link.h), maybe after the mod has started.
 //
-// All the calls are made on the script thread: VISE refuses its map calls anywhere else.
+// Map registrations and the first claim of each label happen on the script
+// thread. VISE also allows updates of an already claimed text in pause.
 #include <windows.h>
 
 #include <cstdint>
 #include <cstdio>
-#include <deque>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -48,6 +48,7 @@ class ViseMapIcons {
 public:
     static constexpr int kMaxNames = 40;      // of VISE's 64, for the other mods
     static constexpr int kMaxPictures = 200;  // of VISE's 256
+    static constexpr size_t kVariantCapacity = 2048;  // VISE 1.0, shared with other mods
 
     using GetApiFn = int(VISE_CALL*)(void* out, uint32_t size);
     using VariantFn = vise_status_t(VISE_CALL*)(const vise_gameui_map_sprite_v1*, uint32_t*, const void**);
@@ -87,6 +88,18 @@ public:
 
     bool ready() const { return m_ok && !m_off; }
     bool nativeVariants() const { return ready() && m_variant; }
+    bool canLabelPins() const {
+        return nativeVariants() && m_api.size >= offsetof(vise_gameui_api_v1, text_clear) + sizeof(m_api.text_clear)
+               && m_api.text_set && m_api.text_clear;
+    }
+    bool setLabel(uint32_t key, const std::string& text) const {
+        return key && canLabelPins() && !text.empty() && m_api.text_set(m_api.ctx, key, text.c_str()) == VISE_OK;
+    }
+    bool claimLabel(uint32_t key, const std::string& text) {
+        if (!setLabel(key, text)) return false;
+        m_labels.insert(key);
+        return true;
+    }
     int namesUsed() const { return static_cast<int>(m_slots.size()); }
     int picturesMade() const { return m_pictures; }
     // Why the last icon could not be made, for the log ("" when none failed).
@@ -118,62 +131,126 @@ public:
         return styleFor(name, icon, [](uint32_t) { return false; });
     }
 
-    // Queue one family per distinct atlas cell. The logical icon name is not
-    // the numbered name VISE holds, and the variant call needs the latter.
-    std::shared_ptr<const PinArt> artwork(const std::string& name, const std::shared_ptr<const IconPixels>& original,
-                                          const std::shared_ptr<const IconFamily>& family) {
-        if (!nativeVariants() || !family || !original || family->initial < 0 ||
-            family->initial >= IconFamily::sheets || family->cells[family->initial] != original) return {};
-        const auto home = m_homes.find(name);
-        if (home == m_homes.end()) return {};
-        Slot& slot = m_slots[home->second];
-        if (slot.icon != name || !slot.style || !slot.revision) return {};
-        if (!slot.art) {
-            slot.art = std::make_shared<PinArt>();
-            slot.art->baseKey = slot.sprite;
-            slot.art->pictures[0].revision = slot.revision;
-            slot.art->initial = family->initial;
-            if (!m_limited) m_jobs.push_back({slot.art, family, slotName(home->second)});
+    // One held style supplies the ordinary game handle. Each category uses
+    // immutable pictures belonging to that style, including on the radar.
+    // The entire catalogue comes from the two datasets before any filters run.
+    bool startCatalog(const IconCatalog& catalog) {
+        if (m_worldStyle) return true;
+        if (!nativeVariants() || catalog.empty() || m_limited) return false;
+        const auto& first = catalog.front().second;
+        if (!first || first->initial < 0 || first->initial >= IconFamily::sheets) return false;
+        const int initial = first->initial;
+        const auto& base = first->cells[initial];
+        if (!base) return false;
+        const std::string owner = "leonida_world";
+        const auto style = styleForLive(owner, *base, 1.f, [](uint32_t) { return true; });
+        if (!style) return false;
+        const int home = m_homes.at(owner);
+        const auto& slot = m_slots[home];
+        if (!slot.revision) return false;
+        m_worldStyle = style;
+        m_worldName = slotName(home);
+        for (const auto& [name, family] : catalog) {
+            if (!family || m_categories.contains(name)) continue;
+            auto art = std::make_shared<PinArt>();
+            art->baseKey = slot.sprite;
+            art->parentRevision = slot.revision;
+            art->initial = initial;
+            m_categories.emplace(name, art);
+            m_designs.push_back({std::move(art), family});
         }
-        return slot.art;
+
+        // Fill complete passes. All designs get the plain and checked pictures
+        // of every sheet before spending any of the shared pool on fade steps.
+        constexpr int sheets = IconFamily::sheets;
+        const auto add = [&](int offset, int index) {
+            if ((m_passes.size() + 1) * m_designs.size() <= kVariantCapacity)
+                m_passes.push_back({(initial + offset) % sheets, index});
+        };
+        for (int offset = 0; offset < sheets; ++offset) {
+            add(offset, 0);
+            add(offset, 1);
+        }
+        for (int offset = 0; offset < sheets; ++offset) add(offset, 6);
+        add(0, 7);
+        add(0, 2);
+        add(0, 4);
+        for (int offset = 1; offset < sheets; ++offset) add(offset, 7);
+        for (int offset = 1; offset < sheets; ++offset) {
+            add(offset, 2);
+            add(offset, 4);
+        }
+        for (int offset = 0; offset < sheets; ++offset) {
+            add(offset, 3);
+            add(offset, 5);
+        }
+        return true;
     }
 
-    size_t pendingArtwork() const { return nativeVariants() ? m_jobs.size() : 0; }
+    uint32_t worldStyle() const { return m_worldStyle; }
+    std::shared_ptr<const PinArt> categoryArt(const std::string& name) const {
+        const auto it = m_categories.find(name);
+        return it == m_categories.end() ? nullptr : it->second;
+    }
+
+    const PinArt* filterArt(const std::string& name, int atlas, int index) const {
+        if (atlas < 0 || atlas >= IconFamily::sheets || index < 0 || index >= PinArt::count) return nullptr;
+        const auto it = m_categories.find(name);
+        if (it == m_categories.end() || !it->second->pictureFor(atlas, index & 1).record) return nullptr;
+        return it->second.get();
+    }
+
+    size_t readyDesigns(size_t count = SIZE_MAX) const {
+        size_t ready = 0;
+        for (size_t i = 0; i < std::min(count, m_designs.size()); ++i) {
+            const auto& art = *m_designs[i].art;
+            bool complete = true;
+            for (int atlas = 0; atlas < IconFamily::sheets; ++atlas)
+                if (!art.pictureFor(atlas, 0).record || !art.pictureFor(atlas, 1).record) complete = false;
+            if (complete) ++ready;
+        }
+        return ready;
+    }
+    size_t pendingArtwork() const {
+        return nativeVariants() && !m_limited ? m_passes.size() * m_designs.size() - m_step : 0;
+    }
     size_t readyPictures() const { return m_created; }
     bool limited() const { return m_limited; }
     vise_status_t lastRegistration() const { return m_registration; }
 
-    // One picture per call, rotating through families so the script can set a
-    // time budget. Prepare the other themes first, then checked and resting
-    // states, then intermediate fade levels. The original needs no variant.
+    // One picture per script-thread call. A temporarily unavailable VISE
+    // record stays at the head of the queue until the next tick.
     bool preparePicture() {
         if (!pendingArtwork()) return false;
-        constexpr int sheets = IconFamily::sheets;
-        constexpr int order[PinArt::count] = {0, 1, 6, 7, 2, 4, 3, 5};
-        auto job = std::move(m_jobs.front());
-        m_jobs.pop_front();
-        const int atlas = (job.family->initial + job.step) % sheets;
-        const int index = order[job.step / sheets];
-        const auto& cell = job.family->cells[atlas];
+        const auto& design = m_designs[m_step % m_designs.size()];
+        const auto [atlas, index] = m_passes[m_step / m_designs.size()];
+        const auto& cell = design.family->cells[atlas];
         const auto pixels = cell ? PinArt::make(*cell, index) : IconPixels{};
-        const bool ok = registerPicture(job, atlas, index, pixels);
-        if (!ok && (m_registration == VISE_ERR_OUT_OF_MEMORY || (!pixels.rgba.empty() && ++m_failures >= 6))) {
-            m_limited = true;
-            m_jobs.clear();
-            return false;
+        const bool ok = registerPicture(*design.art, atlas, index, pixels);
+        if (!ok) {
+            if (m_registration == VISE_ERR_UNAVAILABLE) return false;
+            if (m_registration == VISE_ERR_OUT_OF_MEMORY || ++m_failures >= 6) {
+                m_limited = true;
+                return false;
+            }
+            if (cell && ++m_tries < 3) return false;
         }
-        if (ok || pixels.rgba.empty() || ++job.tries >= 3) {
-            ++job.step;
-            job.tries = 0;
-        }
-        if (job.step < sheets * PinArt::count) m_jobs.push_back(std::move(job));
+        ++m_step;
+        m_tries = 0;
         return ok;
     }
 
     // Gives VISE its holds back: the blips of these styles must be gone first.
     void releaseAll() {
         if (!m_ok) return;
-        m_jobs.clear();
+        for (const auto key : m_labels) m_api.text_clear(m_api.ctx, key);
+        m_labels.clear();
+        m_categories.clear();
+        m_designs.clear();
+        m_passes.clear();
+        m_worldName.clear();
+        m_worldStyle = 0;
+        m_step = m_tries = 0;
         m_limited = false;
         m_created = m_failures = 0;
         m_registration = VISE_OK;
@@ -192,22 +269,20 @@ private:
         uint64_t used = 0;
         float requestedScale = 1.0f;
         uint32_t revision = 0;
-        std::shared_ptr<PinArt> art;
     };
 
-    struct Job {
+    struct Design {
         std::shared_ptr<PinArt> art;
         std::shared_ptr<const IconFamily> family;
-        std::string name;
-        int step = 1, tries = 0;
     };
+    struct Pass { int atlas, index; };
 
-    bool registerPicture(const Job& job, int atlas, int index, const IconPixels& pixels) {
+    bool registerPicture(PinArt& art, int atlas, int index, const IconPixels& pixels) {
         uint32_t key = 0, revision = 0;
         const void* record = nullptr;
         vise_gameui_map_sprite_v1 desc{};
         desc.size = sizeof(desc);
-        desc.name = job.name.c_str();
+        desc.name = m_worldName.c_str();
         desc.shape = VISE_GAMEUI_MAP_SPRITE_FRAME_NONE;
         desc.rgba = pixels.rgba.data();
         desc.width = static_cast<uint32_t>(pixels.width);
@@ -216,7 +291,7 @@ private:
         m_registration = pixels.rgba.empty() ? VISE_ERR_INVALID_ARG : m_variant(&desc, &key, &record);
         if (m_registration == VISE_OK && (!key || !record || !revision)) m_registration = VISE_ERR_INVALID_ARG;
         if (m_registration != VISE_OK) return false;
-        job.art->pictureFor(atlas, index) = {reinterpret_cast<uintptr_t>(record), revision, key};
+        art.pictureFor(atlas, index) = {reinterpret_cast<uintptr_t>(record), revision, key};
         ++m_created;
         m_failures = 0;
         return true;
@@ -225,7 +300,7 @@ private:
     template <class InUse>
     bool slotFree(int i, InUse& inUse) const {
         const auto& slot = m_slots[i];
-        return !slot.art && (!slot.style || !inUse(slot.style));
+        return (!m_worldStyle || slot.style != m_worldStyle) && (!slot.style || !inUse(slot.style));
     }
 
     template <class InUse>
@@ -265,7 +340,6 @@ private:
         if (s.sprite) m_api.map_sprite_remove(m_api.ctx, s.sprite);
         s.style = s.sprite = 0;
         s.revision = 0;
-        s.art.reset();
         s.icon.clear();
     }
 
@@ -344,7 +418,14 @@ private:
 
     vise_gameui_api_v1 m_api{};
     VariantFn m_variant = nullptr;
-    std::deque<Job> m_jobs;
+    std::vector<Design> m_designs;
+    std::vector<Pass> m_passes;
+    size_t m_step = 0;
+    unsigned m_tries = 0;
+    std::string m_worldName;
+    uint32_t m_worldStyle = 0;
+    std::unordered_set<uint32_t> m_labels;
+    std::unordered_map<std::string, std::shared_ptr<PinArt>> m_categories;
     size_t m_created = 0;
     unsigned m_failures = 0;
     vise_status_t m_registration = VISE_OK;

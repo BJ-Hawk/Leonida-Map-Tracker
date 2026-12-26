@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include "game_build.h"
 #include "pin_art.h"
 
@@ -13,6 +14,7 @@ namespace lmap {
 // change only the position and appearance of our own VISE pins. Never call natives
 // from the window thread or change a slot's allocation, style or publication.
 struct MapPinView {
+    static constexpr float anchorLift = .017f; // fraction of screen height, shared with draw and hit testing
     // Full pause-map layer only. Nearby gameplay blips have a separate set.
     bool visible = true;
     double dx = 0, dy = 0;
@@ -23,6 +25,15 @@ struct MapPinView {
     bool useOverlayAlpha = false;
     bool pauseMap = false;  // the map can be open with the full marker layer off
     bool operator==(const MapPinView&) const = default;
+};
+
+// A filtered-out handle may temporarily show a different marker. Its ADD,
+// ownership checks, original sprite and cleanup identity must stay intact.
+struct PausePin {
+    uint64_t marker;
+    double x, y;
+    std::string icon, name;
+    bool collected = false;
 };
 
 #ifdef _WIN32
@@ -204,13 +215,28 @@ struct LiveMapPin {
         return {24576.f + 32.f * (index % 64), 24576.f + 32.f * (index / 64)};
     }
 
+    static const PinArt::Picture& displayPicture(const PinArt& images, const MapPinView& view,
+                                                 int index, bool replacement) {
+        const bool done = (index & 1) != 0;
+        int selected = index;
+        if ((replacement || images.parentRevision) && !images.pictureFor(view.atlas, index).record) {
+            // Fade steps are optional. Stay on this exact category, sheet
+            // and collection state, even while the remaining pictures load.
+            const int rest = 6 + int(done);
+            selected = index >= 4 && images.pictureFor(view.atlas, rest).record ? rest : int(done);
+        }
+        return images.pictureFor(view.atlas, selected);
+    }
+
     // Both fields identify the same image. Never substitute another theme
     // or leak a collected marker onto the radar if a variant is missing.
-    bool selectPicture(const MapPinView& view, bool done, bool verified, Display& next, bool& checked) const {
+    bool selectPicture(const MapPinView& view, bool done, bool verified, Display& next, bool& checked,
+                       const PinArt* replacement) const {
         if (!verified || view.atlas >= IconFamily::sheets) return false;
         const int index = 2 * std::clamp(view.fade, 0, 3) + int(done);
-        if (view.atlas == art->initial && !index) return true;
-        const auto& choice = art->pictureFor(view.atlas, index);
+        if (!replacement && !art->parentRevision && view.atlas == art->initial && !index) return true;
+        const auto& images = replacement ? *replacement : *art;
+        const auto& choice = displayPicture(images, view, index, replacement != nullptr);
         if (!choice.revision || !matches(choice.record, choice.key)) return false;
         next.picture = choice.record;
         next.key = choice.key;
@@ -226,10 +252,11 @@ struct LiveMapPin {
 
     bool hasValidArt() const {
         return art && art->baseKey == originalKey && originalKey - 0x4D535052u < 64 &&
-               validBase(originalSprite, art->pictures[0].revision);
+               validBase(originalSprite, art->parentRevision ? art->parentRevision : art->pictures[0].revision);
     }
 
-    bool prepareDisplay(MapPinView view, bool done, bool nearest, Display& next, const char** why) const {
+    bool prepareDisplay(MapPinView view, bool done, bool nearest, Display& next,
+                        const PinArt* replacement = nullptr) const {
         const auto size = std::bit_cast<Pair>(original);
         const bool full = view.visible;
         if (!full) view.fade = 0;
@@ -238,13 +265,12 @@ struct LiveMapPin {
         next.key = originalKey;
         bool checked = false;
         const bool verified = hasValidArt();
-        if (why) *why = "art";
         if (sprite != originalSprite && !verified) return false;
         const bool overlayDrawn = view.visible && full && view.useOverlayAlpha;
         if (overlayDrawn) {
             view.visible = false;
         } else if (view.visible && view.atlas >= 0) {
-            view.visible = selectPicture(view, done, verified, next, checked);
+            view.visible = selectPicture(view, done, verified, next, checked, replacement);
         }
         const float ratio = view.scale / requested * (done && !checked ? .65f : 1.f);
         next.scales = view.visible ? bits(size.a * ratio, size.b * ratio) : bits(0, 0);
@@ -254,14 +280,11 @@ struct LiveMapPin {
 
     // Called within applyDisplay's exception guard. Recheck ownership around
     // writes because the game may recycle a handle between operations.
-    uint8_t* checkedSlot(const LiveMapPool& pool, int handle, const char** why) const {
-        if (why) *why = "ownership";
+    uint8_t* checkedSlot(const LiveMapPool& pool, int handle) const {
         auto* p = pool.owned(handle, style);
         if (!p || reinterpret_cast<uintptr_t>(p) != slot) return nullptr;
-        if (why) *why = "image";
         if (*reinterpret_cast<const uintptr_t*>(p + 0xE0) != sprite ||
             *reinterpret_cast<const uint32_t*>(p + 0x100) != imageKey) return nullptr;
-        if (why) *why = "scale";
         if (load(p + 0xE8) != current) return nullptr;
         return p;
     }
@@ -310,34 +333,51 @@ struct LiveMapPin {
     }
 
     bool applyDisplay(const LiveMapPool& pool, int handle, float& x, float& y, float nx, float ny,
-                      const Display& next, const char** why) {
+                      const Display& next) {
         __try {
-            auto* p = checkedSlot(pool, handle, why);
+            auto* p = checkedSlot(pool, handle);
             if (!p) return false;
-            if (why) *why = "position";
             if (!movePin(pool, handle, p, x, y, nx, ny)) return false;
-            if (why) *why = "concurrent edit";
             const auto xy = bits(nx, ny);
             if (!updatePicture(pool, handle, p, xy, next)) return false;
             if (!updateScales(pool, handle, p, xy, next.scales)) return false;
-            if (why) *why = nullptr;
             return true;
         } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
 
+    // A fade never moves a pin or changes its size. Check the same ownership,
+    // image, scale and fixed-location invariants as a regular display update.
+    bool fadePicture(const LiveMapPool& pool, int handle, float x, float y, const MapPinView& view,
+                     bool done, const PinArt* replacement) {
+        if (!current || !slot || !validView(view) || !view.visible || !view.pauseMap ||
+            view.useOverlayAlpha || view.atlas < 0 || (done && !view.showCollected)) return false;
+        Display next{originalSprite, originalKey, current, false};
+        bool checked = false;
+        if (!selectPicture(view, done, hasValidArt(), next, checked, replacement)) return false;
+        __try {
+            auto* p = checkedSlot(pool, handle);
+            if (!p || !sameLocation(pool, p, x, y)) return false;
+            const auto xy = load(p + 0xD0);
+            if (!knownXY(xy, x, y)) return false;
+            return updatePicture(pool, handle, p, xy, next);
+        } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
     bool update(const LiveMapPool& pool, int handle, float& x, float& y, MapPinView view,
-                bool done = false, bool nearest = false, const char** why = nullptr) {
-        if (why) *why = "view";
+                bool done = false, bool nearest = false,
+                const PausePin* shown = nullptr, const PinArt* replacement = nullptr) {
         if (!validView(view)) return false;
+        if (shown && (!replacement || !view.pauseMap || !view.visible || !std::isfinite(shown->x) ||
+                      !std::isfinite(shown->y) || std::abs(shown->x) > 22000 || std::abs(shown->y) > 22000)) return false;
         // ADD can return before the entry is published. Only retry the exact
         // original registration, never rebind a previously accepted pin.
-        if (why) *why = "publication";
         if (!slot && !bind(pool, handle, style, x, y, baseX, baseY, requested)) return false;
         Display next;
-        if (!prepareDisplay(view, done, nearest, next, why)) return false;
+        if (!prepareDisplay(view, done, nearest, next, replacement)) return false;
         const Pair xy = next.park ? hiddenPosition(handle)
-                                  : Pair{static_cast<float>(baseX + view.dx), static_cast<float>(baseY + view.dy)};
-        return applyDisplay(pool, handle, x, y, xy.a, xy.b, next, why);
+                                  : Pair{static_cast<float>((shown ? shown->x : baseX) + view.dx),
+                                         static_cast<float>((shown ? shown->y : baseY) + view.dy)};
+        return applyDisplay(pool, handle, x, y, xy.a, xy.b, next);
     }
 };
 #else
@@ -351,7 +391,8 @@ struct LiveMapPin {
     uintptr_t slot = 0, current = 0;
     std::shared_ptr<const PinArt> art;
     static LiveMapPin pending(uint32_t, double, double, float) { return {}; }
-    bool update(const LiveMapPool&, int, float&, float&, MapPinView, bool, bool, const char** = nullptr) {
+    bool update(const LiveMapPool&, int, float&, float&, MapPinView, bool, bool,
+                const PausePin* = nullptr, const PinArt* = nullptr) {
         return false;
     }
 };

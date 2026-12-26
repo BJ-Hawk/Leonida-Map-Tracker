@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace lmap {
@@ -25,6 +26,8 @@ struct IconFamily {
     int initial = 0;
     std::array<std::shared_ptr<const IconPixels>, sheets> cells{};
 };
+
+using IconCatalog = std::vector<std::pair<std::string, std::shared_ptr<const IconFamily>>>;
 
 // Cuts the rectangle (x, y, w, h) of a tight RGBA picture of atlasW x atlasH. False when it does not fit.
 inline bool cutIconPixels(const std::vector<uint8_t>& atlas, int atlasW, int atlasH, int x, int y, int w, int h,

@@ -3,6 +3,7 @@
 #include "../src/blip_tracker.h"
 #include "../src/coords.h"
 #include "../src/pin_art.h"
+#include "../src/pause_pin_selection.h"
 #include "../src/vise_icons.h"
 #include "../src/world_blips.h"
 #include <cstdio>
@@ -68,6 +69,8 @@ Target target(uint64_t marker, uint64_t appearance) {
 // name may have many published pictures. Only the stored picture varies.
 struct ArtApi {
     std::map<std::string, uint32_t> names;
+    std::map<uint32_t, std::string> labels;
+    size_t labelChanges = 0;
     uint32_t revision = 0;
     int sprites = 0, styles = 0;
     static int VISE_CALL attach(void* out, uint32_t size) {
@@ -75,6 +78,15 @@ struct ArtApi {
         if (size != sizeof(api)) return 0;
         api.size = size;
         api.ctx = instance;
+        api.text_set = [](void* ctx, uint32_t key, const char* text) {
+            ++static_cast<ArtApi*>(ctx)->labelChanges;
+            static_cast<ArtApi*>(ctx)->labels[key] = text;
+            return VISE_OK;
+        };
+        api.text_clear = [](void* ctx, uint32_t key) {
+            static_cast<ArtApi*>(ctx)->labels.erase(key);
+            return VISE_OK;
+        };
         api.map_sprite_add = [](void* ctx, const vise_gameui_map_sprite_v1* in, uint32_t* key) {
             auto& a = *static_cast<ArtApi*>(ctx);
             CHECK(in->out_revision && in->rgba && in->width == 32 && in->height == 32);
@@ -136,13 +148,13 @@ struct VariantApi : ArtApi {
 void checkNativeArtQueue() {
     using Art = lmap::PinArt;
     using Family = lmap::IconFamily;
-    constexpr int cells = 29, variants = cells * (Family::sheets * Art::count - 1);
-    static_assert(variants == 1363);
+    constexpr int cells = 29, variants = cells * Family::sheets * Art::count;
+    static_assert(variants == 1392);
     VariantApi api;
     ArtApi::instance = &api;
     lmap::ViseMapIcons bank;
     CHECK(bank.attachTo(ArtApi::attach, VariantApi::add) && bank.nativeVariants());
-    const auto unused = [](uint32_t) { return false; };
+    lmap::IconCatalog catalog;
     std::vector<std::shared_ptr<Family>> families;
     std::vector<std::shared_ptr<const Art>> registered;
     const auto cellName = [](int i) { return lmap::viseIconName("cell", std::to_string(i)); };
@@ -157,10 +169,12 @@ void checkNativeArtQueue() {
             }
             family->cells[sheet] = src;
         }
-        const auto& base = family->cells[family->initial];
-        CHECK(bank.styleForLive(cellName(i), *base, 1.f, unused));
+        catalog.emplace_back(cellName(i), family);
         families.push_back(family);
-        registered.push_back(bank.artwork(cellName(i), base, family));
+    }
+    CHECK(bank.startCatalog(catalog) && bank.worldStyle());
+    for (int i = 0; i < cells; ++i) {
+        registered.push_back(bank.categoryArt(cellName(i)));
         CHECK(registered.back() && registered.back()->initial == 4);
     }
     while (bank.pendingArtwork()) {
@@ -174,16 +188,11 @@ void checkNativeArtQueue() {
             for (int i = 0; i < cells; ++i) {
                 const auto& family = families[i];
                 const auto name = cellName(i);
-                char slot[32];
-                std::snprintf(slot, sizeof(slot), "leonida_icon_%02d", i);
-                const auto art = bank.artwork(name, family->cells[family->initial], family);
-                CHECK(art == registered[i] && art->baseKey == api.names.at(slot));
+                const auto slot = "leonida_icon_00";
+                const auto art = bank.categoryArt(name);
+                CHECK(art == registered[i] && art->baseKey == api.names.at(slot) && art->parentRevision == 1);
                 for (int index = 0; index < Art::count; ++index) {
                     const auto& pic = art->pictureFor(sheet, index);
-                    if (sheet == family->initial && !index) {
-                        CHECK(!pic.record && pic.revision == uint32_t(i + 1));
-                        continue;
-                    }
                     CHECK(pic.revision >= 257 && pic.revision - 257 < api.images.size());
                     const auto& image = api.images[pic.revision - 257];
                     CHECK(pic.record == reinterpret_cast<uintptr_t>(image.record));
@@ -199,24 +208,21 @@ void checkNativeArtQueue() {
             CHECK(bank.nativeVariants() && bank.lastRegistration() == VISE_OK);
             CHECK(bank.ready() && !bank.limited() && !bank.pendingArtwork());
             CHECK(bank.readyPictures() == variants && api.calls == variants && api.images.size() == variants);
-            CHECK(bank.namesUsed() == cells && api.names.size() == cells && api.revision == cells);
-            CHECK(api.sprites == cells && api.styles == cells);
+            CHECK(bank.namesUsed() == 1 && api.names.size() == 1 && api.revision == 1);
+            CHECK(api.sprites == 1 && api.styles == 1 && bank.readyDesigns() == cells);
         }
         CHECK(ordinal == variants);
     }
     bank.releaseAll();
     CHECK(!api.sprites && !api.styles);
-    std::puts("[PASS] 29 native cells, six sheets and 1363 pixel-verified variants reuse 29 names with no blip probes");
+    std::puts("[PASS] 29 native cells, six sheets and 1392 pixel-verified variants reuse a single held style");
 
     VariantApi almostFull;
     almostFull.first = 2048 - 3;
     ArtApi::instance = &almostFull;
     lmap::ViseMapIcons bounded;
     CHECK(bounded.attachTo(ArtApi::attach, VariantApi::add));
-    const auto& family = families.front();
-    const auto& base = family->cells[family->initial];
-    CHECK(bounded.styleForLive(cellName(0), *base, 1.f, unused));
-    CHECK(bounded.artwork(cellName(0), base, family));
+    CHECK(bounded.startCatalog(catalog));
     for (int i = 0; i < 3; ++i) CHECK(bounded.preparePicture());
     CHECK(!bounded.preparePicture() && bounded.limited() && !bounded.pendingArtwork());
     CHECK(bounded.lastRegistration() == VISE_ERR_OUT_OF_MEMORY && bounded.namesUsed() == 1);
@@ -277,6 +283,287 @@ struct alignas(16) TestLocation {
         CHECK(table == fixedTable && tag == 0x168 && z == 42.f && w == 0.f);
     }
 };
+
+void checkViewPriority() {
+    lmap::NativeMapSnapshot cam;
+    cam.active = true;
+    cam.vpW = 2000;
+    cam.vpH = 1000;
+    auto& m = cam.fullComposite.c;
+    m[0][0] = m[1][1] = m[3][3] = 1;
+    lmap::MapPinView view{true, -10, -5, 1, true, 0, 4, false, true};
+    std::vector<lmap::PausePin> pins{
+        {10, 1010, 522, {}, {}, true},  // collected at centre
+        {20, 1310, 522, {}, {}},       // 300 pixels right
+        {30, 1010, 322, {}, {}},       // 200 pixels above
+        {40, 2015, 522, {}, {}},       // outside right edge
+        {50, 1010, 1020, {}, {}},      // icon centre just inside the bottom
+        {60, 1010, 15, {}, {}},        // icon above top
+        {70, 710, 522, {}, {}}};       // tie with 20
+    std::unordered_set<uint64_t> selected;
+    lmap::PausePinSelection selection;
+    CHECK(selection.update(cam, view, 2, pins, selected, true));
+    CHECK(selection.inView == 5 && selected.size() == 2 && selected.contains(30) && selected.contains(20));
+    std::unordered_set<uint64_t> overflow;
+    selection.collectOverflow(overflow);
+    CHECK(overflow.size() == 3 && overflow.contains(10) && overflow.contains(50) && overflow.contains(70));
+    CHECK(!overflow.contains(40) && !overflow.contains(60)); // off screen
+    CHECK(!selection.needsUpdate(cam, view, 2));
+    std::reverse(pins.begin(), pins.end());
+    CHECK(selection.update(cam, view, 2, pins, selected, true));
+    CHECK(selected.contains(30) && selected.contains(20));
+    CHECK(selection.update(cam, view, 5, pins, selected, false));
+    CHECK(selected.contains(10) && selected.contains(50) && !selected.contains(60) && !selected.contains(40));
+    selection.collectOverflow(overflow);
+    CHECK(overflow.empty()); // seven filtered, five visible, five slots
+    m[3][0] = -.1f;
+    CHECK(selection.needsUpdate(cam, view, 5) && !selection.update(cam, view, 5, pins, selected, false));
+    view.dx -= 10;
+    CHECK(selection.update(cam, view, 5, pins, selected, false));
+    CHECK(selected.contains(40) && !selected.contains(10));
+    selection.collectOverflow(overflow);
+    CHECK(overflow.size() == 1 && overflow.contains(10));
+    CHECK(selection.update(cam, view, 0, pins, selected, false) && selected.empty());
+    selection.collectOverflow(overflow);
+    CHECK(overflow.empty()); // initial registration cannot flash an entire overlay
+    CHECK(selection.update(cam, view, 10, pins, selected, false) && selected.size() == pins.size());
+    selection.collectOverflow(overflow);
+    CHECK(overflow.empty());
+    m[3][1] += 200;
+    CHECK(!selection.needsUpdate(cam, view, 10)); // all filters fit, no work while panning
+    std::puts("[PASS] Native screen priority, centre distance, deterministic ties, anchors, offsets and slot changes");
+    // Keep the native winner while a different overflow marker enters the screen.
+    pins = {{1, 1000, 500, {}, {}}, {2, 20, 500, {}, {}}, {3, 2020, 500, {}, {}}};
+    m[3][0] = m[3][1] = 0;
+    view.dx = view.dy = 0;
+    CHECK(selection.update(cam, view, 1, pins, selected, true));
+    selection.collectOverflow(overflow);
+    CHECK(selected.contains(1) && overflow.size() == 1 && overflow.contains(2));
+    m[3][0] = -50;
+    CHECK(!selection.update(cam, view, 1, pins, selected, false));
+    selection.collectOverflow(overflow);
+    CHECK(selected.contains(1) && overflow.size() == 1 && overflow.contains(3));
+    std::puts("[PASS] Only visible overflow IDs change at the map edge even with unchanged native winners");
+
+    // Reproduce two observed slot budgets with a single category, plus off-screen pins.
+    pins.clear();
+    m[3][0] = 0;
+    for (unsigned i = 0; i < 3906; ++i)
+        pins.push_back({i, i < 2103 ? 100. + i % 1800 : 2100., 500., "same", {}, i < 100});
+    CHECK(selection.update(cam, view, 2020, pins, selected, true));
+    selection.collectOverflow(overflow);
+    CHECK(selection.inView == 2103 && selected.size() == 2020 && overflow.size() == 83);
+    pins[2101].x = pins[2102].x = 2100.;
+    CHECK(selection.update(cam, view, 2016, pins, selected, true));
+    selection.collectOverflow(overflow);
+    CHECK(selection.inView == 2101 && selected.size() == 2016 && overflow.size() == 85);
+    for (const auto& pin : pins) {
+        CHECK(!overflow.contains(pin.marker) || pin.collected);
+        CHECK(selected.count(pin.marker) + overflow.count(pin.marker) == size_t(pin.marker < 2101));
+    }
+    std::puts("[PASS] Dynamic game capacity splits a single category into 2020 + 83 and 2016 + 85");
+}
+
+void checkFilterSwap() {
+    using Pin = lmap::LiveMapPin;
+    using Pool = lmap::LiveMapPool;
+    constexpr unsigned count = 2018, first = 261, second = 1994;
+    std::vector<uint8_t> slots(count * Pool::stride);
+    std::vector<TestLocation> locations(count);
+    std::vector<uint32_t> flags(count, 0x01000001);
+    alignas(8) uint8_t header[0x38]{};
+    const uint8_t* addr = header;
+    Pool pool{&addr, header, slots.data(), flags.data(), count, 1, TestLocation::fixedTable};
+    std::memcpy(header, &pool.slots, 8);
+    std::memcpy(header + 0x28, &pool.flags, 8);
+    VariantApi api;
+    ArtApi::instance = &api;
+    lmap::ViseMapIcons bank;
+    CHECK(bank.attachTo(ArtApi::attach, VariantApi::add));
+    auto family = std::make_shared<lmap::IconFamily>();
+    family->initial = 4;
+    for (auto& cell : family->cells)
+        cell = std::make_shared<lmap::IconPixels>(lmap::IconPixels{std::vector<uint8_t>(32*32*4, 255), 32, 32});
+    lmap::IconCatalog catalog{{"home", family}};
+    for (int i = 0; i < 95; ++i) catalog.emplace_back(std::to_string(i), family);
+    CHECK(bank.startCatalog(catalog));
+    const auto style = bank.worldStyle();
+    const auto art = bank.categoryArt("home");
+    CHECK(style && art);
+    while (bank.pendingArtwork()) CHECK(bank.preparePicture());
+    CHECK(bank.namesUsed() == 1 && !bank.limited() && bank.readyPictures() == 2016);
+    CHECK(bank.readyDesigns(81) == 81 && bank.readyDesigns() == 96);
+    alignas(16) uint8_t original[0x70]{};
+    const auto record = reinterpret_cast<uintptr_t>(original);
+    const uint32_t revisionKey = 0x4D535092;
+    std::memcpy(original + 0x5C, &revisionKey, 4);
+    // Simulate a full pool retained across a paused filter change. Unused
+    // slots exercise borrowing and label restoration without any new ADDs.
+    lmap::BlipTracker tracker;
+    tracker.setIcons(bank);
+    std::unordered_set<uint64_t> home, other, done;
+    std::vector<lmap::PausePin> choices;
+    for (unsigned i = 0; i < count; ++i) {
+        const bool spare = i >= first;
+        const auto idAtHome = spare ? UINT64_MAX - i : uint64_t(i);
+        if (!spare) home.insert(idAtHome);
+        const float x = spare ? 24576.f + 32.f * (i % 64) : float(i);
+        const float y = spare ? 24576.f + 32.f * (i / 64) : -8.f;
+        const int h = (i << 8) | 1;
+        auto* p = pool.slots + i * Pool::stride;
+        const auto xy = Pin::bits(x, y), scale = Pin::bits(1, 1);
+        std::memcpy(p + 0x140, &h, 4);
+        std::memcpy(p + 0x88, &style, 4);
+        p[0x114] = 1;
+        std::memcpy(p + 0xD0, &xy, 8);
+        std::memcpy(p + 0xE8, &scale, 8);
+        std::memcpy(p + 0xE0, &record, 8);
+        std::memcpy(p + 0x100, &art->baseKey, 4);
+        locations[i].attach(p);
+        auto pin = Pin::pending(style, x, y, 1);
+        pin.art = art;
+        CHECK(bank.claimLabel(i+1, "Original"));
+        tracker.track(idAtHome, i + 99, {x,y,42}, h, 0, style, pin, i+1, "Original", spare);
+        if (i >= second) continue;
+        const auto id = 10000u + i;
+        choices.push_back({id, 500. + i, -3., std::to_string(i % 95), "New " + std::to_string(i)});
+        other.insert(id);
+        if (i >= 1700) done.insert(id);
+    }
+    const auto before = api.calls;
+    lmap::MapPinView view{true, -1.66, -1.56, 1, true, 0, 4, false, true};
+    auto select = [&](const auto& filter, size_t expected) {
+        size_t skipped = 0;
+        CHECK(tracker.present(pool, view, skipped, done, {2}, nullptr, &filter, &choices) == count && !skipped);
+        const auto pins = tracker.gamePins();
+        CHECK(pins.size() == expected && tracker.handleCount() == count && api.calls == before);
+        std::unordered_set<uint64_t> ids;
+        for (const auto& p : pins) {
+            CHECK(ids.insert(p.markerId).second);
+            if (p.markerId >= 10000) {
+                const auto& choice = choices.at(p.markerId - 10000);
+                CHECK(p.x == float(choice.x + view.dx) && p.y == float(choice.y + view.dy));
+                const auto index = view.fade * 2 + int(done.contains(p.markerId));
+                CHECK(api.labels.at(unsigned(p.markerId-10000)+1) == choice.name);
+                const auto picture = bank.filterArt(choice.icon, 4, index)->pictures[index].record;
+                CHECK(Pin::load(pool.slots + (p.markerId-10000)*Pool::stride + 0xE0) == Pin::Bits(picture));
+            } else {
+                CHECK(home.contains(p.markerId) && p.x == float(p.markerId + view.dx) && p.y == float(-8 + view.dy));
+                CHECK(api.labels.at(unsigned(p.markerId)+1) == "Original");
+            }
+        }
+    };
+    select(home, first);
+    select(other, second);
+    view.fade = 3;
+    view.showCollected = false;
+    select(other, 1700);
+    view.fade = 0;
+    select(home, first);
+    select(other, 1700);
+    view.visible = false;
+    select(other, 1);
+    // No additional registrations are allowed when changing filters or sheets.
+    CHECK(bank.startCatalog(catalog) && bank.readyPictures() == before && !bank.pendingArtwork());
+    CHECK(!bank.filterArt("unknown", 4, 0));
+    for (int i = 0; i < lmap::IconFamily::sheets; ++i) {
+        view.visible = true;
+        view.atlas = i;
+        view.showCollected = true;
+        for (int fade : {0, 1, 2, 3, 0}) {
+            view.fade = fade;
+            size_t skipped = 0;
+            CHECK(tracker.present(pool, view, skipped, done, {}, nullptr, &other, &choices) == count);
+            CHECK(!skipped && tracker.gamePins().size() == second && api.calls == before);
+            std::unordered_set<uint32_t> plain, checked;
+            for (unsigned j = 0; j < second; ++j) {
+                const auto& c = choices[j];
+                const auto pixels = bank.categoryArt(c.icon);
+                const auto badge = int(done.contains(c.marker));
+                auto* slot = pool.slots + j * Pool::stride;
+                const auto image = Pin::load(slot + 0xE0);
+                bool matches = false;
+                for (int k = badge; k < lmap::PinArt::count; k += 2) {
+                    const auto& pic = pixels->pictureFor(i, k);
+                    if (!pic.record || Pin::Bits(pic.record) != image) continue;
+                    CHECK(*reinterpret_cast<const uint32_t*>(slot + 0x100) == pic.key);
+                    (badge ? checked : plain).insert(pic.key);
+                    matches = true;
+                }
+                CHECK(matches);
+            }
+            CHECK(plain.size() == 95 && checked.size() == 95);
+        }
+    }
+    std::puts("[PASS] 96 designs share one style, all six icon sets show the right category and collection state at every fade");
+    // Add the second filter without disabling the first. Both groups must
+    // compete for the same handles on every pan, including occupied originals.
+    for (auto& choice : choices) choice.collected = done.contains(choice.marker);
+    for (unsigned i = 0; i < first; ++i) choices.push_back({i, double(i), -8., "home", "Original"});
+    view.atlas = 4;
+    lmap::NativeMapSnapshot cam;
+    cam.active = true;
+    cam.vpW = 1000;
+    cam.vpH = 500;
+    auto& m = cam.fullComposite.c;
+    m[1][1] = m[3][3] = 1;
+    m[3][1] = 250;
+    lmap::PausePinSelection selection;
+    std::unordered_set<uint64_t> wanted;
+    auto pan = [&](float left, float span, bool reset = false) {
+        m[0][0] = cam.vpW / span;
+        m[3][0] = -left * m[0][0];
+        const auto calls = api.calls;
+        if (selection.update(cam, view, count, choices, wanted, reset)) {
+            size_t skipped = 0;
+            CHECK(tracker.present(pool, view, skipped, done, {}, nullptr, &wanted, &choices) == count && !skipped);
+        }
+        CHECK(api.calls == calls && tracker.handleCount() == count);
+        const auto pins = tracker.gamePins();
+        CHECK(pins.size() == count);
+        auto missing = wanted;
+        for (size_t j = 0; j < pins.size(); ++j) {
+            const auto& p = pins[j];
+            CHECK(missing.erase(p.markerId) == 1);
+            const auto& c = choices.at(p.markerId >= 10000 ? p.markerId - 10000 : second + p.markerId);
+            CHECK(p.x == float(c.x + view.dx) && p.y == float(c.y + view.dy));
+            CHECK(api.labels.at(unsigned(j + 1)) == c.name);
+            CHECK(locations[j].xy == Pin::bits(p.x, p.y));
+        }
+        CHECK(missing.empty());
+        std::unordered_set<uint64_t> overflow;
+        selection.collectOverflow(overflow);
+        CHECK(overflow.size() == (selection.inView > count ? selection.inView - count : 0));
+        for (const auto& c : choices) {
+            const bool inside = c.x + view.dx >= left && c.x + view.dx < left + span;
+            CHECK(overflow.contains(c.marker) == (inside && !wanted.contains(c.marker)));
+            if (inside && (selection.inView <= count || !c.collected)) CHECK(wanted.contains(c.marker));
+        }
+    };
+    pan(1500, 1000, true);
+    CHECK(!wanted.contains(0) && wanted.contains(10000 + second - 1));
+    const auto writes = api.labelChanges;
+    pan(1499, 1000);
+    CHECK(api.labelChanges - writes <= 2);
+    pan(-10, 1000);
+    CHECK(wanted.contains(0) && !wanted.contains(10000 + second - 1));
+    pan(-10, 3000);
+    CHECK(selection.inView == first + second && wanted.contains(10000 + 1700));
+    CHECK(!wanted.contains(10000 + second - 1));
+    const auto wide = wanted;
+    pan(1500, 1000);
+    pan(-10, 3000, true);
+    CHECK(wanted == wide);
+    view.visible = false;
+    size_t missed = 0;
+    CHECK(tracker.present(pool, view, missed, done, {2}, nullptr, &wanted, &choices) == count && !missed);
+    const auto radar = tracker.gamePins();
+    CHECK(radar.size() == 1 && radar.front().markerId == 2 && api.labels.at(3) == "Original");
+    std::puts("[PASS] Combined 2255 markers, native-only pan/zoom, full viewport, live title reuse and radar restore");
+    bank.releaseAll();
+    CHECK(api.labels.empty());
+    std::puts("[PASS] Paused filter swap 261 -> 1994 -> 1700 -> 261, titles, XY, pictures, selector and radar");
+}
 
 void checkOffsetRefresh(const lmap::LiveMapPool& pool, uint32_t style, TestLocation& location) {
     using Pin = lmap::LiveMapPin;
@@ -606,6 +893,8 @@ void checkCollectedPin(const lmap::LiveMapPool& pool, uint32_t style) {
 int main() {
     checkPinPixels();
     checkNativeArtQueue();
+    checkViewPriority();
+    checkFilterSwap();
     vh::api().nativeInit = [](uint64_t id) { native = id; argCount = 0; };
     vh::api().nativePush64 = [](uint64_t v) { arg = v; ++argCount; };
     vh::api().nativeCall = call;
@@ -671,9 +960,8 @@ int main() {
             std::unordered_set<uint64_t> nearby{0,1,2,3,4};
             const std::unordered_set<uint64_t> done{10,11,12};
             const auto select = [&](bool full, bool showDone, size_t expected) {
-                lmap::BlipTracker::DisplayCounts counts;
-                CHECK(tracker.present(pool, {full, 0, 0, .78f, showDone, 0}, skipped, done, nearby, &counts) == n);
-                CHECK(skipped == 0 && counts.visible == expected && tracker.gamePins().size() == expected);
+                CHECK(tracker.present(pool, {full, 0, 0, .78f, showDone, 0}, skipped, done, nearby) == n);
+                CHECK(skipped == 0 && tracker.gamePins().size() == expected);
                 CHECK(tracker.liveCount() == n && tracker.handleCount() == n);
             };
             select(false, false, 5);
@@ -843,6 +1131,22 @@ int main() {
         retained.used += 1994;
         CHECK(retained.allowance(1994) == 2013 && retained.allowance(0) == 19);
         std::puts("[PASS] Retained collection pins fit the sample selection while reserving 550 mission slots");
+        using PinPool = lmap::SharedBridge::PinPool;
+        lmap::SharedBridge demand;
+        CHECK(demand.worldAllowance.load() == 0);
+        const auto radar = demand.liveBudget(PinPool::Radar, pool, 0);
+        CHECK(radar.reserve() == 660 && radar.allowance(0) == 1903 && demand.worldAllowance.load() == 2013);
+        const auto full = demand.liveBudget(PinPool::World, retained, 1994);
+        CHECK(full.reserve() == 550 && demand.worldAllowance.load() == 2013);
+        for (size_t wanted : {0u, 5u, 261u, 1994u, 2013u, 9014u})
+            CHECK(full.fit(std::vector<Target>(wanted), 1994, false) == std::min<size_t>(wanted, 2013));
+        CHECK(demand.liveBudget(PinPool::Radar, {3300, 745}, 5).allowance(5) == 1900);
+        CHECK(demand.worldAllowance.load() == 2010);
+        CHECK(demand.liveBudget(PinPool::World, {}, 0).allowance(0) == Pool::fallback);
+        CHECK(demand.worldAllowance.load() == 2010);
+        demand.liveBudget(PinPool::World, {3300, 2750}, 0);
+        CHECK(demand.worldAllowance.load() == 0);
+        std::puts("[PASS] Sparse Game lists fit exact demand, Radar keeps its reserve and publishes the latest World limit");
         std::vector<Target> pins(1776);
         CHECK(pool.fit(pins, 0, true) == 1776);
         pool.used += pins.size();
@@ -982,6 +1286,82 @@ int main() {
     CHECK(map.empty() && world.empty());
     std::puts("[PASS] Catalog, origin and nonfinite positions handled without unsafe deletion");
 
+    {
+        // A live world list can be queued when pause stops the script. The
+        // next valid tick must receive the empty list without any spare fill.
+        lmap::SharedBridge commands;
+        uint64_t seen = 0;
+        using PinPool = lmap::SharedBridge::PinPool;
+        auto list = PinPool::Legacy;
+        std::vector<Target> pending;
+        constexpr int count = 2020;
+        for (int i = 1; i <= count; ++i) {
+            const vh::Vector3 point{float(i), a.y, a.z};
+            pending.push_back(target(i, 2*i));
+            world[i] = {1, point};
+            map.track(i, 2*i, point, i);
+        }
+        commands.setMinimapTargets(std::move(pending), PinPool::World);
+        commands.setMinimapTargets({}, PinPool::World);
+        CHECK(commands.takeMinimapTargets(seen, pending, &list) && list == PinPool::World && pending.empty());
+        map.refresh(pending);
+        CHECK(map.liveCount() == 0 && map.handleCount() == count);
+        reject = true;
+        map.retryRemovals(lmap::WorldBlipPool::batch);
+        CHECK(map.handleCount() == count);
+        reject = false;
+        for (int i = 0; i < count; i += lmap::WorldBlipPool::batch)
+            map.retryRemovals(lmap::WorldBlipPool::batch);
+        CHECK(map.handleCount() == 0 && map.empty() && world.empty());
+        CHECK(!commands.takeMinimapTargets(seen, pending, &list));
+        commands.setMinimapTargets({target(1, 2)}, PinPool::World);
+        CHECK(commands.takeMinimapTargets(seen, pending, &list) && list == PinPool::World && pending.size() == 1);
+        seen = ~0ull;  // A new consumer can request the last publication again.
+        pending.clear();
+        CHECK(commands.takeMinimapTargets(seen, pending, &list) && list == PinPool::World && pending.size() == 1);
+        CHECK(pending.front().markerId == 1);
+        std::puts("[PASS] Empty selection replaces queued targets, drains all 2020 handles and accepts fresh targets on restore");
+        // Simulate the script getting a full pool, then only the nearest five.
+        // Retiring in batches must leave those five handles alone.
+        std::vector<Target> full;
+        for (int i = 1; i <= count; ++i) {
+            const vh::Vector3 point{float(i), a.y, a.z};
+            full.push_back(target(i, 2*i));
+            world[i] = {1, point};
+            map.track(i, 2*i, point, i);
+        }
+        commands.setMinimapTargets(std::vector<Target>(full.begin(), full.begin()+5), PinPool::Radar);
+        CHECK(commands.takeMinimapTargets(seen, pending, &list) && list == PinPool::Radar);
+        map.refresh(pending, 0);
+        CHECK(map.liveCount() == 5 && map.handleCount() == count);
+        for (int i = 0; i < count; i += lmap::WorldBlipPool::batch)
+            map.retryRemovals(lmap::WorldBlipPool::batch);
+        CHECK(map.handleCount() == 5 && world.size() == 5);
+        for (int i = 1; i <= 5; ++i) CHECK(map.occupied(i) && world.contains(i));
+        for (const auto emptyMode : {PinPool::World, PinPool::Radar}) {
+            commands.setMinimapTargets(std::vector<Target>(full), PinPool::World);
+            CHECK(commands.takeMinimapTargets(seen, pending, &list) && list == PinPool::World);
+            map.refresh(pending, 0);
+            for (const auto& t : pending) {
+                if (map.occupied(t.markerId)) continue;
+                const auto i = static_cast<int>(t.markerId);
+                const vh::Vector3 point{float(i), a.y, a.z};
+                world[i] = {1, point};
+                map.track(i, t.id, point, i);
+            }
+            CHECK(map.liveCount() == count && map.handleCount() == count);
+            commands.setMinimapTargets({}, emptyMode);
+            CHECK(commands.takeMinimapTargets(seen, pending, &list) && pending.empty() && list == emptyMode);
+            const auto budget = commands.liveBudget(list, {3300, 730 + count}, map.handleCount());
+            pending.resize(budget.fit(pending, map.handleCount(), false));
+            map.refresh(pending, 0);
+            CHECK(map.liveCount() == 0 && map.handleCount() == count && commands.worldAllowance.load() == count);
+            for (int i = 0; i < count; i += lmap::WorldBlipPool::batch)
+                map.retryRemovals(lmap::WorldBlipPool::batch);
+            CHECK(map.empty() && world.empty());
+        }
+        std::puts("[PASS] Game and Radar changes retain five nearby pins. Empty filters and minimap Off each drain 2020 handles");
+    }
     constexpr int n = 2000;
     std::vector<Target> targets;
     for (int i = 1; i <= n; ++i) {

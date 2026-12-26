@@ -108,7 +108,7 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float& height) {
         m_viewW = st.viewW;
         m_viewH = st.viewH;
         m_height = 0;
-        m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy, st.gameBlipSpots,
+        m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy + st.pausePinLift(), st.gameBlipSpots,
                                 30.0f, 150.0f, 18.0f, &m_height);
     }
     height = m_height;
@@ -953,6 +953,15 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
         case SET_OVERLAY_ENABLED:
             toggleOverlay(st);
             break;
+        case SET_PAUSE_MAP_RENDERER:
+            st.cfg.nativeMapPins = !st.cfg.nativeMapPins;
+            st.saveConfig();
+            if (st.nativeMap.active) st.showToast(tr(st, "ui.resume_for_pins"), 4.0);
+            break;
+        case SET_PAUSE_MAP_OVERFLOW:
+            st.cfg.overlayOverflow = !st.cfg.overlayOverflow;
+            st.saveConfig();
+            break;
         case SET_DETAIL_ON_HOVER:
             st.cfg.showDetailOnHover = !st.cfg.showDetailOnHover;
             st.saveConfig();
@@ -1379,11 +1388,6 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         } else if (pointer == MapPointer::GameCursor) {
             st.mouseX = gx;
             st.mouseY = gy;
-            if (!m_steeredLogged) {
-                m_steeredLogged = true;
-                vh::log("Map cursor: Windows' cursor is hidden or held, the game's own is followed (%.0f, %.0f of %.0fx%.0f)",
-                        st.nativeMap.cursorX, st.nativeMap.cursorY, st.nativeMap.vpW, st.nativeMap.vpH);
-            }
         } else {
             POINT pt = screen;
             if (haveMouse && ScreenToClient(gameHwnd, &pt)) {
@@ -1391,26 +1395,14 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
                 st.mouseY = static_cast<float>(pt.y) * (96.0f / dpi);
             }
         }
-        if (m_padSelector != m_padSelectorLogged) {
-            m_padSelectorLogged = m_padSelector;
-            vh::log("Map pointer: %s (selector at %.0f, %.0f of the view %.0fx%.0f, game cursor %.0f, %.0f, steered=%d)",
-                    m_padSelector ? "the controller's selector" : "the mouse", st.mouseX, st.mouseY, st.viewW, st.viewH,
-                    st.nativeMap.cursorX, st.nativeMap.cursorY, steered ? 1 : 0);
-        }
         MarkerRef picked = pickProjectedPinNear(st, st.mouseX, st.mouseY, pickRadius, st.hoveredMarker);
         // The selector on a blip the game lifted off the mod's pin: the card of that pin
         const bool covered = hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY);
         if (!covered && !picked.valid()) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
             const int spot = m_raisedSpot.pick(st, height);
-            if (spot >= 0 && st.nativeMap.projectWorldToDip(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second,
-                                                            st.viewW, st.viewH, gx2, gy2)) {
+            if (spot >= 0 && st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
                 picked = pickProjectedPinNear(st, gx2, gy2, 10.0f, st.hoveredMarker);
-                if (picked.valid() && !m_raisedLogged) {
-                    m_raisedLogged = true;
-                    vh::log("Map pointer: the pointer is on a blip the game drew %.0f m above its pin (%.0f, %.0f, pin at %.0f, %.0f)",
-                            height, st.mouseX, st.mouseY, gx2, gy2);
-                }
             }
         }
         if (picked != st.hoveredMarker) {

@@ -28,6 +28,7 @@ struct PinArt {
         return index == 0 ? alternatives[sheet] : variants[sheet][index-1];
     }
     uint32_t baseKey = 0; // the original named sprite returned by VISE
+    uint32_t parentRevision = 0;  // shared style's revision, separate from category pictures
     static int fadeStep(float alpha) {
         if (!std::isfinite(alpha)) return 0;
         return int(std::round((1.f - std::clamp(alpha, rest, 1.f)) * (3.f / (1.f - rest))));

@@ -163,9 +163,6 @@ private:
     MapPadReader m_mapPadReader;
     MapPadHold m_mapPadHold;
     bool m_haveSelectorRef = false;
-    bool m_steeredLogged = false;
-    bool m_padSelectorLogged = false;
-    bool m_raisedLogged = false;
     RaisedSpotCache m_raisedSpot;
     POINT m_lastMouseScreen{};
     float m_lastTargetX = 0.0f;

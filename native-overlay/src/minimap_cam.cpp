@@ -3,7 +3,6 @@
 // PengVIn build: leonida-map-tracker/include/lmap_seh.h comes in first and takes over the name __try (from libstdc++
 // too). A standard header added here must be added to the list at its top as well, or the Linux build breaks.
 #include "minimap_cam.h"
-#include "vicehook_dyn.h"
 #include <windows.h>
 #include <cstring>
 
@@ -114,24 +113,11 @@ bool readViewportSeh(uintptr_t base, uint64_t vpCtx, RawRadar* out) {
 }  // namespace
 
 namespace {
-bool copySeh(uint64_t from, void* to, size_t size) {
-    __try {
-        std::memcpy(to, reinterpret_cast<const void*>(from), size);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 }  // namespace
-
-bool MinimapCamReader::dumpViewport(void* out, size_t size) const {
-    return ptrOk(m_lastVpCtx) && copySeh(m_lastVpCtx, out, size);
-}
 
 void MinimapCamReader::init(uintptr_t gameBase, bool verified) {
     m_base = gameBase;
     m_verified = verified && gameBase != 0;
-    m_logged = false;
 }
 
 bool MinimapCamReader::poll(double playerWx, double playerWy, double playerWz, MinimapSnapshot& out) {
@@ -142,7 +128,6 @@ bool MinimapCamReader::poll(double playerWx, double playerWy, double playerWz, M
     if (!collectViewportsSeh(m_base, candidates, &count)) return false;
 
     MinimapSnapshot best;
-    uint64_t bestCtx = 0;
     int bestScore = -1;
     for (int i = 0; i < count; ++i) {
         RawRadar raw;
@@ -177,18 +162,11 @@ bool MinimapCamReader::poll(double playerWx, double playerWy, double playerWz, M
         if (std::fabs(cand.vpW - 994.0f) < 2.0f && std::fabs(cand.vpH - 624.0f) < 2.0f) score += 4;  // the radar's target
         if (score > bestScore) {
             best = cand;
-            bestCtx = candidates[i];
             bestScore = score;
         }
     }
     if (!best.active) return false;
-    m_lastVpCtx = bestCtx;
     out = best;
-    if (!m_logged) {
-        m_logged = true;
-        vh::log("MinimapCam: radar %.0fx%.0f, crop %d (%.0f,%.0f %.0fx%.0f), zScale %.3f",
-                out.vpW, out.vpH, out.hasCrop ? 1 : 0, out.cropX, out.cropY, out.cropW, out.cropH, out.zScale);
-    }
     return true;
 }
 

@@ -274,6 +274,42 @@ static int checkHiddenHover(lmap::OverlayAppState& st, const lmap::PlayerTelemet
     return 0;
 }
 
+static int verifyCategoryCatalog(const std::filesystem::path& assetsDir) {
+    auto source = std::make_unique<lmap::MapDataStore>();
+    CHECK(source->loadAll(assetsDir));
+    CHECK(source->mapgenie.categories.size() == 150);
+    std::unordered_set<std::string> designs;
+    for (const auto& cat : source->mapgenie.categories) {
+        CHECK(!cat.nativeIcon.empty());
+        designs.insert(cat.nativeIcon);
+    }
+    CHECK(designs.size() == 81);
+    for (const auto& cat : source->gamersky.categories) {
+        CHECK(!cat.nativeIcon.empty());
+        designs.insert(cat.nativeIcon);
+    }
+    CHECK(designs.size() == 96);
+    size_t emptyCount = 0, allCount = 0;
+    source->mapgenie.setAllCategories(false);
+    source->gamersky.setAllCategories(false);
+    const auto empty = lmap::loadCategoryIcons(assetsDir, *source, 0, .92f, emptyCount);
+    source->mapgenie.setAllCategories(true);
+    source->gamersky.setAllCategories(true);
+    const auto all = lmap::loadCategoryIcons(assetsDir, *source, 4, .92f, allCount);
+    CHECK(emptyCount == 81 && allCount == 81 && empty.size() == 96 && all.size() == 96);
+    for (size_t i = 0; i < all.size(); ++i) {
+        CHECK(empty[i].first == all[i].first && designs.erase(all[i].first) == 1);
+        for (int a = 0; a < lmap::IconFamily::sheets; ++a) {
+            const auto& left = empty[i].second->cells[a];
+            const auto& right = all[i].second->cells[a];
+            CHECK(left && right && !left->rgba.empty() && left->rgba == right->rgba);
+        }
+    }
+    CHECK(designs.empty());
+    std::puts("[PASS] 150 MapGenie categories share 81 designs, identical artwork with zero or all selected across six sets");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -411,9 +447,6 @@ int main(int argc, char** argv) {
         c.viseIcons = false;
         CHECK(c.minimapRenderer(true, true) == MinimapRenderer::Overlay);
         c.viseIcons = true;
-        c.cursorProbe = 3;
-        CHECK(c.minimapRenderer(true, true) == MinimapRenderer::Overlay);
-        c.cursorProbe = 0;
         c.overlayEnabled = false;
         CHECK(c.minimapRenderer(true) == MinimapRenderer::None && c.minimapRenderer(false) == MinimapRenderer::None);
         CHECK(c.minimapRenderer(true, true) == MinimapRenderer::GameWithIcons);
@@ -460,6 +493,18 @@ int main(int argc, char** argv) {
             view->setGamePins({{std::hash<std::string>{}(pin.progressKey), 480.f, 270.f}});
             update();
             CHECK(view->visiblePins.size() == 1 && view->visiblePins.front().sx == 480);
+            const auto nativeY = view->visiblePins.front().sy;
+            CHECK(std::abs(nativeY - (270.f - 1080.f * .017f)) < .01f);
+            view->cfg.nativeMapPins = false;
+            float sx = 0, sy = 0;
+            CHECK(view->projectPausePin(480, 270, sx, sy) && sx == 480 && sy == nativeY);
+            view->viewW = 2194;
+            view->viewH = 1234;
+            CHECK(view->projectPausePin(480, 270, sx, sy) && std::abs(1234.f / 4 - sy - 21.f) < .1f);
+            view->liveWorld = false;
+            CHECK(view->projectPausePin(480, 270, sx, sy) && sy == 1234.f / 4);
+            view->liveWorld = view->cfg.nativeMapPins = true;
+            std::puts("[PASS] Pause pin centre matches the game at 175% DPI and stays on its hit target");
             // A survey can move a marker while the pause camera stays still.
             lmap::MarkerEdits edits;
             auto& moved = edits.edit(pin.progressKey);
@@ -655,37 +700,6 @@ int main(int argc, char** argv) {
             CHECK(old.load(tmpIni));
             CHECK(old.uiLanguage == code);
             CHECK(old.isChinese() == (std::string(code) == "zh"));
-        }
-    }
-    {
-        // stat_probe=1 (research) is read, and written back only while set
-        { std::ofstream f(tmpIni); f << "stat_probe=1\n"; }
-        lmap::Config probe;
-        CHECK(probe.load(tmpIni) && probe.statProbe);
-        CHECK(probe.save(tmpIni));
-        lmap::Config again;
-        CHECK(again.load(tmpIni) && again.statProbe);
-        again.statProbe = false;
-        CHECK(again.save(tmpIni));
-        lmap::Config off;
-        CHECK(off.load(tmpIni) && !off.statProbe);
-    }
-    {
-        // cursor_probe (research): the levels that copy the radar's memory exist only in a research build
-        const int top = lmap::Config::kCursorProbeMax;
-#ifdef LMAP_RESEARCH
-        static_assert(lmap::Config::kCursorProbeMax == 4);
-#else
-        static_assert(lmap::Config::kCursorProbeMax == 2);
-#endif
-        const std::pair<const char*, int> levels[] = {{"0", 0}, {"1", 1}, {"2", 2}, {"3", std::min(3, top)}, {"4", top}, {"99", top}, {"-3", 0}, {"x", 0}};
-        for (const auto& [text, want] : levels) {
-            { std::ofstream f(tmpIni); f << "cursor_probe=" << text << "\n"; }
-            lmap::Config probe;
-            CHECK(probe.load(tmpIni) && probe.cursorProbe == want);
-            CHECK(probe.save(tmpIni));
-            lmap::Config again;
-            CHECK(again.load(tmpIni) && again.cursorProbe == want);
         }
     }
     {
@@ -1679,6 +1693,7 @@ int main(int argc, char** argv) {
     st.cfg = cfg;
     st.nativeMap = snap;
     CHECK(st.data.loadAll(assetsDir));
+    CHECK(verifyCategoryCatalog(assetsDir) == 0);
     CHECK(st.data.gamersky.markers.size() > 4000);
     CHECK(st.data.mapgenie.markers.size() > 4000);
     {
@@ -3273,58 +3288,6 @@ int main(int argc, char** argv) {
                 st.data.mapgenie.recountCollected(st.data.progress);
                 std::printf("[PASS] Standout vehicles: compendium counter, nearest unticked vehicle\n");
             }
-            // Research probe of game statistics (stat_probe=1): one line per statistic
-            {
-                lmap::StatProbeEntry e;
-                CHECK(lmap::parseStatProbeLine("stunt.jump.011ee08f int 0x1A2B3C4D 0x011EE08F", e));
-                CHECK(e.label == "stunt.jump.011ee08f" && !e.isBool && e.base == 0x1A2B3C4Du && e.qualifier == 0x011EE08Fu);
-                CHECK(lmap::parseStatProbeLine("meditation.2eeb9ddd bool 0xA74BEE3D 0x2EEB9DDD\r", e));
-                CHECK(e.isBool && e.base == 0xA74BEE3Du && e.qualifier == 0x2EEB9DDDu);
-                CHECK(lmap::parseStatProbeLine("count.meditations int 0x12345678 0x00000000", e) && e.qualifier == 0);
-                CHECK(!lmap::parseStatProbeLine("# comment", e));
-                CHECK(!lmap::parseStatProbeLine("", e));
-                CHECK(!lmap::parseStatProbeLine("label float 0x1 0x2", e));
-                CHECK(!lmap::parseStatProbeLine("label int 12 0x2", e));
-                CHECK(!lmap::parseStatProbeLine("label int 0x1", e));
-                CHECK(lmap::statProbeGroup("stunt.jump.011ee08f") == "stunt.jump");
-                CHECK(lmap::statProbeGroup("count.meditations") == "count.meditations");
-
-                // An owner of its own (a shooting range, a drone venue) as an optional last field
-                CHECK(lmap::parseStatProbeLine("stunt.jump.011ee08f int 0x1A2B3C4D 0x011EE08F", e) && !e.hasOwner);
-                CHECK(lmap::parseStatProbeLine("act.drone_route.capri.routea int 0x9164BFEF 0x00000012 0x00000034", e));
-                CHECK(e.hasOwner && e.owner == 0x34u && e.qualifier == 0x12u);
-                CHECK(!lmap::parseStatProbeLine("act.x int 0x1 0x2 nothex", e));
-                CHECK(lmap::statProbeGroup("act.drone_route.capri.routea") == "act.drone_route");
-                CHECK(lmap::statProbeGroup("act.race_won.063f3aef") == "act.race_won");
-
-                // Activities are watched while playing: only a change after the first reading counts
-                lmap::StatWatch watch;
-                CHECK(lmap::StatWatch::watched("act.race_won.063f3aef") && !lmap::StatWatch::watched("stunt.jump.011ee08f"));
-                int before = -1;
-                CHECK(!watch.changed(7, 0, before));
-                CHECK(!watch.changed(7, 0, before));
-                CHECK(watch.changed(7, 1, before) && before == 0);
-                CHECK(!watch.changed(7, 1, before));
-                CHECK(!watch.changed(8, 5, before));
-
-                // The list shipped: every activity, each statistic once
-                std::ifstream list(assetsDir / "data" / "stat_probe.txt");
-                CHECK(list.is_open());
-                std::map<std::string, int> groups;
-                std::set<std::tuple<uint32_t, uint32_t, uint32_t, bool>> ids;
-                std::string text;
-                while (std::getline(list, text)) {
-                    if (text.empty() || text[0] == '#') continue;
-                    CHECK(lmap::parseStatProbeLine(text, e));
-                    ++groups[lmap::statProbeGroup(e.label)];
-                    if (lmap::StatWatch::watched(e.label)) CHECK(ids.insert({e.base, e.qualifier, e.owner, e.hasOwner}).second);
-                }
-                CHECK(groups["act.race_won"] == 41 && groups["act.race_played"] == 41 && groups["act.challenge"] == 13);
-                CHECK(groups["act.range"] == 42 && groups["act.range_runs"] == 42);
-                CHECK(groups["act.drone_route"] == 42 && groups["act.drone_tries"] == 42 && groups["act.drone_found"] == 14);
-                std::printf("[PASS] Research probe: activities with their own owner, changes watched while playing\n");
-            }
-
             // Catch-up at load for 'p' items: the learnt marker of an id, kept on disk
             auto poolHashes = [&](const std::string& pool) {
                 std::vector<uint32_t> out;
@@ -3886,6 +3849,57 @@ int main(int argc, char** argv) {
             view->pinFade = .12f;
             const auto faded = paint();
             CHECK(plain > done && done > faded && faded > 0);
+            // Same category at all three positions. One native, one deliberately
+            // over capacity and one unpublished. Only the extra may get pixels.
+            view->pinFade = 1.f;
+            view->drawMissingPins = false;
+            view->mapMask = {};
+            const auto pinIdAt = [&](size_t i) { return std::hash<std::string>{}(ds.markers[i].progressKey); };
+            const auto renderExtras = [&] {
+                if (view->nativeOnly()) ui.updateLiveHits(*view, 1920, 1080, true);
+                ui.render(d2dCtx.Get(), *view, icons, tel, 1920.f, 1080.f);
+                const auto px = readPixels(target.Get());
+                if (px.size() != 160*160*4) return -1;
+                int drawn = 0;
+                for (int i = 0; i < 3; ++i)
+                    for (int x = 20 + i*50; x <= 40 + i*50; ++x)
+                        for (int y = 80; y < 145; ++y)
+                            if (px[(y*160 + x)*4+3]) drawn |= 1 << i;
+                return drawn;
+            };
+            view->overflowPinIds = {pinIdAt(2)};
+            CHECK(!settings.overlayOverflow && renderExtras() == 0 && view->visiblePins.size() == 1);
+            settings.overlayOverflow = true;
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
+            view->overflowPinIds = {pinIdAt(0), pinIdAt(1)}; // the game still owns the second during a handoff
+            CHECK(renderExtras() == 1 && view->visiblePins.size() == 2);
+            view->setGamePins({{pinIdAt(2), 130.f, 120.f}});
+            CHECK(renderExtras() == 3 && view->visiblePins.size() == 3);
+            view->overflowPinIds.clear();
+            CHECK(view->nativeOnly() && renderExtras() == 0 && view->visiblePins.size() == 1);
+            settings.nativeMapPins = false;
+            view->setGamePins({});
+            CHECK(renderExtras() == 7 && view->visiblePins.size() == 3);
+            std::puts("[PASS] Overflow Hide and Overlay pixels, per-ID ownership, no unpublished hits or double draws");
+            // The game lifts icons by 1.7% of the view height. Put the entire
+            // icon within the left panel, clear of the gap below the header.
+            settings.offsetWy = 24.;
+            // The compact mask remains active without a detected rail.
+            view->mapMaskChanged = false;
+            view->updatePauseMask(1920, 1080, {});
+            CHECK(view->mapMaskChanged && view->mapMask.contains(30, 120) && !view->mapMask.contains(90, 120));
+            CHECK(view->mapMask.contains(960, 50) && view->mapMask.contains(1800, 130) && view->mapMask.contains(1800, 920));
+            // Expanding and shrinking the rail updates both pixels and hits at a fixed camera.
+            view->updatePauseMask(1920, 1080, {110, 621});
+            CHECK(view->mapMask.contains(90, 120));
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
+            view->updatePauseMask(1920, 1080, {60, 621});
+            CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
+            settings.nativeMapPins = true;
+            view->setGamePins({{pinIdAt(1), 80.f, 120.f}});
+            view->overflowPinIds = {pinIdAt(0), pinIdAt(2)};
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
+            std::puts("[PASS] Pause menu panels clip Overlay and overflow pixels and hits");
             d2dCtx->SetTarget(rt.Get());
             std::puts("[PASS] Six distinct rendered icons, switch back, collected fade, menu clipping and native deduplication");
         }
@@ -5501,6 +5515,33 @@ int main(int argc, char** argv) {
             return false;
         };
         st.settingsOpen.fill(true);
+        {
+            CHECK(!clickRow(SET_PAUSE_MAP_RENDERER));  // unsupported host
+            CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
+            st.liveWorld = true;
+            CHECK(st.nativeOnly() && clickRow(SET_PAUSE_MAP_RENDERER));
+            CHECK(!st.nativePauseMap() && !st.nativeOnly());
+            CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
+            Config saved;
+            CHECK(saved.load(st.iniPath) && !saved.nativeMapPins && saved.viseIcons && saved.overlayEnabled);
+            CHECK(saved.minimapMode == MinimapMode::Game && saved.liveWorldPins(true, true));
+            CHECK(!saved.overlayOverflow && saved.source == MapSource::MapGenie);
+            CHECK(clickRow(SET_PAUSE_MAP_RENDERER) && st.nativeOnly());
+            CHECK(saved.load(st.iniPath) && saved.nativeMapPins && saved.viseIcons && saved.overlayEnabled);
+            CHECK(!saved.overlayOverflow && saved.source == MapSource::MapGenie);
+            CHECK(saved.minimapMode == MinimapMode::Game && saved.liveWorldPins(true, true));
+            st.settingsOpen.back() = false;
+            CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
+            st.settingsOpen.back() = true;
+            CHECK(clickRow(SET_PAUSE_MAP_OVERFLOW));
+            CHECK(saved.load(st.iniPath) && saved.overlayOverflow && saved.nativeMapPins && saved.viseIcons);
+            CHECK(st.nativeOnly()); // no overflow, no extra overlay pass
+            CHECK(clickRow(SET_PAUSE_MAP_OVERFLOW));
+            CHECK(saved.load(st.iniPath) && !saved.overlayOverflow && saved.nativeMapPins && saved.viseIcons);
+            std::puts("[PASS] Advanced overflow defaults to Hide and persists both choices independently of Game mode");
+            st.liveWorld = false;
+            std::puts("[PASS] Pause map renderer switches both ways and keeps VISE icons");
+        }
         const int menu = SET_KEY_0 + static_cast<int>(KeyAction::Menu), collect = SET_KEY_0 + static_cast<int>(KeyAction::Collect);
 
         CHECK(clickRow(collect) && st.keyCapture == static_cast<int>(KeyAction::Collect) && st.typingText());

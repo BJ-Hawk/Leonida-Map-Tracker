@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
             "\noffset_wx=1.17\noffset_wy=6.16\nsource=mapgenie\nminimap_mode=" << mode << "\nminimap_blips=" << nearest <<
             "\nminimap_blip_range=300\nminimap_icon_scale=0.73\nicon_set=game\n";
     };
-    writeSettings(false, "mod", 0);
+    writeSettings(true, "mod", 0);
     lmap::SharedBridge modBridge;
     lmap::BlipTracker testTracker;
     modBridge.liveTracker = &testTracker;
@@ -207,11 +207,13 @@ int main(int argc, char** argv) {
     seen = 0;
     blips.clear();
     modOverlay.start(wc.hInstance, base, &modBridge);
-    bool world = false;
+    using PinPool = lmap::SharedBridge::PinPool;
+    auto world = PinPool::Legacy;
     pumpFor(5.0, [&] { return modBridge.takeMinimapTargets(seen, blips, &world) && !blips.empty(); });
-    CHECK(world && blips.size() > 40);
+    CHECK(world == PinPool::World && blips.size() > 40);
     {
         std::lock_guard lock(modBridge.liveMapMtx);
+        CHECK(modBridge.mapGenieDesigns == 81 && modBridge.categoryIcons.size() == 96);
         CHECK(!modBridge.liveView.visible && modBridge.liveView.dx == 1.17 && modBridge.liveView.dy == 6.16);
         CHECK(!modBridge.liveView.showCollected && modBridge.liveView.fade == 0);
         CHECK(modBridge.liveView.scale == 0.73f);
@@ -295,10 +297,12 @@ int main(int argc, char** argv) {
             expected.insert(std::hash<std::string>{}(ranked[i].second));
         return expected;
     };
-    const auto checkRadar = [&](bool showMap, const char* mode, int nearest, size_t expectedCount, bool boundary) {
+    const auto checkRadar = [&](bool showMap, const char* mode, int nearest, size_t expectedCount, bool boundary,
+                                bool overlay = false) {
         const bool mod = std::string(mode) == "mod";
         const double range = mod && showMap ? 350. : 300.;
         writeSettings(showMap, mode, nearest);
+        if (overlay) std::ofstream(base / "LeonidaNativeMap.ini", std::ios::app) << "pause_map_renderer=overlay\n";
         auto radar = std::make_unique<lmap::SharedBridge>();
         radar->liveTracker = &testTracker;
         radar->liveSupported = true;
@@ -312,10 +316,27 @@ int main(int argc, char** argv) {
         test->start(wc.hInstance, base, radar.get());
         uint64_t version = 0;
         std::vector<Target> retained;
-        bool worldPublished = false;
-        pumpFor(5.0, [&] { return radar->takeMinimapTargets(version, retained, &worldPublished) && !retained.empty(); });
-        // Even Off retains the full pause-map pool, independently of the HUD.
-        CHECK(worldPublished && retained.size() == expectedIds.size());
+        auto published = PinPool::Legacy;
+        pumpFor(5.0, [&] {
+            ++player.tickCount;
+            radar->updateTelemetry(player);
+            return radar->takeMinimapTargets(version, retained, &published) && published != PinPool::Legacy;
+        });
+        if (overlay || !showMap) {
+            CHECK(published == PinPool::Radar);
+            const auto want = expectedNear(player.wx, player.wy, mod, range, expectedCount);
+            std::set<uint64_t> actual;
+            for (const auto& pin : retained) {
+                CHECK(pin.live && pin.icon && pin.family);
+                actual.insert(pin.markerId);
+            }
+            CHECK(actual == want && retained.size() == want.size());
+            std::lock_guard lock(radar->liveMapMtx);
+            CHECK(radar->categoryIcons.size() == 96);
+        } else {
+            // An enabled Game map is independent of the HUD icon count.
+            CHECK(published == PinPool::World && retained.size() == expectedIds.size());
+        }
         CHECK(!radar->minimapIcons.load());
         const auto verifySelection = [&] {
             const auto expected = expectedNear(player.wx, player.wy, mod, range, expectedCount);
@@ -355,6 +376,14 @@ int main(int argc, char** argv) {
             CHECK(verifySelection().contains(east->markerId));
             player.wx += 1.;
             CHECK(verifySelection().empty());
+            if (overlay || !showMap) {
+                pumpFor(2.0, [&] {
+                    ++player.tickCount;
+                    radar->updateTelemetry(player);
+                    return radar->takeMinimapTargets(version, retained, &published) && retained.empty();
+                });
+                CHECK(published == PinPool::Radar && retained.empty());
+            }
         }
         test->stop();
     };
@@ -368,8 +397,73 @@ int main(int argc, char** argv) {
             checkRadar(showMap, "mod", 10, showMap ? 40 : 10, false);
             checkRadar(showMap, "off", 10, 0, false);
         }
+        checkRadar(true, "game", 5, 5, true, true);
+        checkRadar(true, "game", 0, 0, false, true);
+        checkRadar(true, "mod", 5, 40, true, true);
+        checkRadar(false, "mod", 5, 5, false, true);
+        checkRadar(true, "off", 10, 0, false, true);
+        if (!failures) std::puts("[PASS] Overlay and hidden Game maps send only nearby minimap targets. Empty range and Off send zero");
     }
     if (failures == 0) std::puts("[PASS] Hidden overlay retains configured nearest Mod icons through pause, normal Mod, Game and Off selections preserved");
+    if (cluster) {
+        // Fresh Combined fixture in the test's temporary directory. No reader
+        // settings or progress files are needed to reproduce the five-pin case.
+        auto data = std::make_unique<lmap::MapDataStore>();
+        CHECK(data->loadAll(base));
+        data->mapgenie.setAllCategories(true);
+        data->gamersky.setAllCategories(true);
+        CHECK(data->saveFilters(base / "filters.txt"));
+        auto player = tel;
+        player.wx = cluster->baseX;
+        player.wy = cluster->baseY;
+        std::vector<lmap::MapDataStore::NearbyMarker> full, nearest;
+        data->worldBlips(lmap::MapSource::Both, player.wx, player.wy, full, true);
+        data->nearestUncollected(lmap::MapSource::Both, player.wx, player.wy, 300., 5, nearest);
+        CHECK(full.size() == 9014 && nearest.size() == 5);
+        enum class Scenario { Overlay, Game, Empty };
+        for (const auto scenario : {Scenario::Overlay, Scenario::Game, Scenario::Empty}) {
+            const bool game = scenario != Scenario::Overlay;
+            if (scenario == Scenario::Empty) {
+                data->mapgenie.setAllCategories(false);
+                data->gamersky.setAllCategories(false);
+                CHECK(data->saveFilters(base / "filters.txt"));
+                full.clear();
+            }
+            std::ofstream(base / "LeonidaNativeMap.ini")
+                << "[overlay]\nui_language=en\nsetup_done=1\nupdate_check=0\nplaystation_hid=0\n"
+                   "source=both\noverlay_enabled=1\nhide_collected=0\nminimap_mode=game\nminimap_blips=5\n"
+                   "minimap_blip_range=300\npause_map_renderer=" << (game ? "game" : "overlay") << '\n';
+            auto queue = std::make_unique<lmap::SharedBridge>();
+            queue->liveTracker = &testTracker;
+            queue->liveSupported = true;
+            queue->viseIcons = true;
+            queue->updateTelemetry(player);
+            auto testWindow = std::make_unique<lmap::OverlayWindow>();
+            testWindow->start(wc.hInstance, base, queue.get());
+            std::vector<Target> targets;
+            auto list = PinPool::Legacy;
+            uint64_t version = 0;
+            pumpFor(5., [&] {
+                ++player.tickCount;
+                queue->updateTelemetry(player);
+                return queue->takeMinimapTargets(version, targets, &list) && list != PinPool::Legacy;
+            });
+            testWindow->stop();
+            CHECK(queue->categoryIcons.size() == 96);
+            CHECK(list == (game ? PinPool::World : PinPool::Radar));
+            const auto& wanted = game ? full : nearest;
+            CHECK(targets.size() == wanted.size());
+            for (size_t i = 0; i < std::min(targets.size(), wanted.size()); ++i) {
+                CHECK(targets[i].live);
+                CHECK(targets[i].markerId == std::hash<std::string>{}(wanted[i].progressKey));
+            }
+            const auto budget = queue->liveBudget(list, {3300, 730}, 0);
+            CHECK(queue->worldAllowance.load() == 2020);
+            CHECK(budget.fit(targets, 0, false) == std::min<size_t>(wanted.size(), 2020));
+            if (!failures) std::printf("[PASS] Combined 9014, 96 designs, %s sends %zu eligible targets\n",
+                                      game ? "Game" : "Overlay", targets.size());
+        }
+    }
     DestroyWindow(g_game);
     std::error_code ec;
     fs::remove_all(base, ec);
