@@ -195,6 +195,11 @@ struct LiveMapPin {
         return sourceXY && pool.fixedXY(p) == sourceXY && load(sourceXY) == bits(x, y);
     }
 
+    static bool validReplacement(const PausePin& pin, const PinArt* art, const MapPinView& view) {
+        return art && view.pauseMap && view.visible && std::isfinite(pin.x) && std::isfinite(pin.y) &&
+               std::abs(pin.x) <= 22000 && std::abs(pin.y) <= 22000;
+    }
+
     bool validView(const MapPinView& view) const {
         return style && std::isfinite(view.dx) && std::isfinite(view.dy) &&
                std::abs(view.dx) <= 500 && std::abs(view.dy) <= 500 && view.scale > 0 && view.scale <= 4;
@@ -367,8 +372,7 @@ struct LiveMapPin {
                 bool done = false, bool nearest = false,
                 const PausePin* shown = nullptr, const PinArt* replacement = nullptr) {
         if (!validView(view)) return false;
-        if (shown && (!replacement || !view.pauseMap || !view.visible || !std::isfinite(shown->x) ||
-                      !std::isfinite(shown->y) || std::abs(shown->x) > 22000 || std::abs(shown->y) > 22000)) return false;
+        if (shown && !validReplacement(*shown, replacement, view)) return false;
         // ADD can return before the entry is published. Only retry the exact
         // original registration, never rebind a previously accepted pin.
         if (!slot && !bind(pool, handle, style, x, y, baseX, baseY, requested)) return false;

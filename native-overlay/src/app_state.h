@@ -284,16 +284,18 @@ struct OverlayAppState {
     }
     // Only the overlay thread reads these arrays. Unpublished or stale owners
     // must use actual game IDs, including while the game is rebuilding the pool.
-    void resolvePauseLayers(bool ready, bool ranked, bool pending) {
-        const bool previous = usePauseIndex;
-        waitingPins = ready && pauseSelection.waitingCount() != 0;
-        usePauseIndex = ready && !pending && pauseSelection.limited() && pauseSelection.capacity() &&
-                        indexedViewMatches();
-        if (usePauseIndex && verifyOwners) {
+    bool pauseIndexReady() {
+        if (!pauseSelection.limited() || !pauseSelection.capacity() || !indexedViewMatches()) return false;
+        if (verifyOwners) {
             ownersMatch = pauseSelection.ownsWinners(gamePinIds);
             verifyOwners = false;
         }
-        usePauseIndex &= ownersMatch;
+        return ownersMatch;
+    }
+    void resolvePauseLayers(bool ready, bool ranked, bool pending) {
+        const bool previous = usePauseIndex;
+        waitingPins = ready && pauseSelection.waitingCount() != 0;
+        usePauseIndex = ready && !pending && pauseIndexReady();
         if (!usePauseIndex && ready && cfg.overlayOverflow && pauseSelection.overflowCount()) {
             if (ranked || previous || overflowPinIds.empty()) pauseSelection.collectOverflow(overflowPinIds);
         } else if (!overflowPinIds.empty()) overflowPinIds.clear();

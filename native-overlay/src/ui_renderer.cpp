@@ -352,19 +352,57 @@ void UiRenderer::renderDistrictNames(ID2D1DeviceContext* dc, OverlayAppState& st
     }
 }
 
-static bool projectMapPin(const OverlayAppState& st, const Dataset& ds, int i, float margin, ProjectedPin& pin) {
+static bool outsideMap(const OverlayAppState& st, const ProjectedPin& pin, float margin) {
+    return pin.sx < -margin || pin.sx > st.viewW + margin || pin.sy < -margin || pin.sy > st.viewH + margin;
+}
+
+static OverlayAppState::PinLayer projectMapPin(const OverlayAppState& st, const Dataset& ds, int i,
+                                               float margin, ProjectedPin& pin) {
+    using Layer = OverlayAppState::PinLayer;
     const auto& m = ds.markers[i];
-    if ((m.catIndex >= 0 && !ds.categories[m.catIndex].enabled) || !st.data.inDistrict(m)) return false;
+    if ((m.catIndex >= 0 && !ds.categories[m.catIndex].enabled) || !st.data.inDistrict(m)) return Layer::Hidden;
     pin.collected = m.collectedCached;
-    if (st.hidingCollected() && pin.collected) return false;
+    if (st.hidingCollected() && pin.collected) return Layer::Hidden;
 
     double wx = 0, wy = 0;
     st.markerWorldPos(m, wx, wy);
-    if (!st.projectPausePin(wx, wy, pin.sx, pin.sy)) return false;
-    if (pin.sx < -margin || pin.sx > st.viewW + margin || pin.sy < -margin || pin.sy > st.viewH + margin) return false;
+    if (!st.projectPausePin(wx, wy, pin.sx, pin.sy) || outsideMap(st, pin, margin)) return Layer::Hidden;
 
     pin.ref = {ds.source, i};
-    return true;
+    return st.pinLayer(m);
+}
+
+// Reuse the projection that assigned the native slots so drawing and hit testing agree.
+static OverlayAppState::PinLayer projectIndexedPin(const OverlayAppState& st, const Dataset& ds, int i,
+                                                   uint32_t index, float margin, ProjectedPin& pin) {
+    using Layer = OverlayAppState::PinLayer;
+    const auto* p = st.pauseSelection.point(index);
+    if (!p || !p->projected) return Layer::Hidden;
+    if (!p->winner && !p->waiting && !(p->inside && st.cfg.overlayOverflow)) return Layer::Hidden;
+    const auto& m = ds.markers[i];
+    if (m.catIndex >= 0 && !ds.categories[m.catIndex].enabled) return Layer::Hidden;
+    st.nativeMap.normToDip(p->nx, p->ny, st.viewW, st.viewH, pin.sx, pin.sy);
+    pin.sy -= st.pausePinLift();
+    if (outsideMap(st, pin, margin)) return Layer::Hidden;
+    pin.ref = {ds.source, i};
+    pin.collected = p->collected;
+    return p->winner ? Layer::Game : Layer::Overlay;
+}
+
+template<class Draw>
+static void projectCandidates(OverlayAppState& st, const Dataset& ds, const std::vector<int>& candidates,
+                              bool indexed, float margin, Draw& draw) {
+    const auto& indices = st.pauseIndices[static_cast<size_t>(ds.source)];
+    for (int i : candidates) {
+        ProjectedPin pin;
+        const auto layer = indexed && static_cast<size_t>(i) < indices.size()
+            ? projectIndexedPin(st, ds, i, indices[i], margin, pin)
+            : projectMapPin(st, ds, i, margin, pin);
+        if (layer == OverlayAppState::PinLayer::Hidden) continue;
+        if (!st.mapMask.contains(pin.sx, pin.sy)) st.visiblePins.push_back(pin);
+        if (layer == OverlayAppState::PinLayer::Overlay)
+            draw(ds, ds.markers[i], pin.ref, pin.sx, pin.sy, pin.collected);
+    }
 }
 
 template<class Draw>
@@ -402,31 +440,7 @@ static void projectMapPins(OverlayAppState& st, std::vector<int>& candidates, Dr
             candidates.reserve(ds.markers.size());
             for (int i = 0; i < static_cast<int>(ds.markers.size()); ++i) candidates.push_back(i);
         }
-        const auto& indices = st.pauseIndices[static_cast<size_t>(ds.source)];
-        for (int i : candidates) {
-            ProjectedPin pin;
-            const auto& m = ds.markers[i];
-            OverlayAppState::PinLayer layer;
-            if (indexed && static_cast<size_t>(i) < indices.size()) {
-                const auto* p = st.pauseSelection.point(indices[i]);
-                if (!p || !p->projected || (!p->winner && !p->waiting && !(p->inside && st.cfg.overlayOverflow))) continue;
-                if (m.catIndex >= 0 && !ds.categories[m.catIndex].enabled) continue;
-                st.nativeMap.normToDip(p->nx, p->ny, st.viewW, st.viewH, pin.sx, pin.sy);
-                pin.sy -= st.pausePinLift();
-                if (pin.sx < -margin || pin.sx > st.viewW + margin ||
-                    pin.sy < -margin || pin.sy > st.viewH + margin) continue;
-                pin.ref = {ds.source, i};
-                pin.collected = p->collected;
-                layer = p->winner ? OverlayAppState::PinLayer::Game : OverlayAppState::PinLayer::Overlay;
-            } else {
-                if (!projectMapPin(st, ds, i, margin, pin)) continue;
-                layer = st.pinLayer(m);
-            }
-            if (layer == OverlayAppState::PinLayer::Hidden) continue;
-            if (!st.mapMask.contains(pin.sx, pin.sy)) st.visiblePins.push_back(pin);
-            if (layer == OverlayAppState::PinLayer::Game) continue;
-            draw(ds, m, pin.ref, pin.sx, pin.sy, pin.collected);
-        }
+        projectCandidates(st, ds, candidates, indexed, margin, draw);
     };
 
     if (st.cfg.source == MapSource::Gamersky || st.cfg.source == MapSource::Both) projectDataset(st.data.gamersky);

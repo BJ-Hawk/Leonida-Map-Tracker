@@ -150,40 +150,8 @@ public:
         if (!slot.revision) return false;
         m_worldStyle = style;
         m_worldName = slotName(home);
-        for (const auto& [name, family] : catalog) {
-            if (!family || m_categories.contains(name)) continue;
-            auto art = std::make_shared<PinArt>();
-            art->baseKey = slot.sprite;
-            art->parentRevision = slot.revision;
-            art->initial = initial;
-            m_categories.emplace(name, art);
-            m_designs.push_back({std::move(art), family});
-        }
-
-        // Fill complete passes. All designs get the plain and checked pictures
-        // of every sheet before spending any of the shared pool on fade steps.
-        constexpr int sheets = IconFamily::sheets;
-        const auto add = [&](int offset, int index) {
-            if ((m_passes.size() + 1) * m_designs.size() <= kVariantCapacity)
-                m_passes.push_back({(initial + offset) % sheets, index});
-        };
-        for (int offset = 0; offset < sheets; ++offset) {
-            add(offset, 0);
-            add(offset, 1);
-        }
-        for (int offset = 0; offset < sheets; ++offset) add(offset, 6);
-        add(0, 7);
-        add(0, 2);
-        add(0, 4);
-        for (int offset = 1; offset < sheets; ++offset) add(offset, 7);
-        for (int offset = 1; offset < sheets; ++offset) {
-            add(offset, 2);
-            add(offset, 4);
-        }
-        for (int offset = 0; offset < sheets; ++offset) {
-            add(offset, 3);
-            add(offset, 5);
-        }
+        addCategoryArt(catalog, slot, initial);
+        planPicturePasses(initial);
         return true;
     }
 
@@ -276,6 +244,45 @@ private:
         std::shared_ptr<const IconFamily> family;
     };
     struct Pass { int atlas, index; };
+
+    void addCategoryArt(const IconCatalog& catalog, const Slot& slot, int initial) {
+        for (const auto& [name, family] : catalog) {
+            if (!family || m_categories.contains(name)) continue;
+            auto art = std::make_shared<PinArt>();
+            art->baseKey = slot.sprite;
+            art->parentRevision = slot.revision;
+            art->initial = initial;
+            m_categories.emplace(name, art);
+            m_designs.push_back({std::move(art), family});
+        }
+    }
+
+    void planPicturePasses(int initial) {
+        // Fill complete passes. All designs get the plain and checked pictures
+        // of every sheet before spending any of the shared pool on fade steps.
+        constexpr int sheets = IconFamily::sheets;
+        const auto add = [&](int offset, int index) {
+            if ((m_passes.size() + 1) * m_designs.size() <= kVariantCapacity)
+                m_passes.push_back({(initial + offset) % sheets, index});
+        };
+        for (int offset = 0; offset < sheets; ++offset) {
+            add(offset, 0);
+            add(offset, 1);
+        }
+        for (int offset = 0; offset < sheets; ++offset) add(offset, 6);
+        add(0, 7);
+        add(0, 2);
+        add(0, 4);
+        for (int offset = 1; offset < sheets; ++offset) add(offset, 7);
+        for (int offset = 1; offset < sheets; ++offset) {
+            add(offset, 2);
+            add(offset, 4);
+        }
+        for (int offset = 0; offset < sheets; ++offset) {
+            add(offset, 3);
+            add(offset, 5);
+        }
+    }
 
     bool registerPicture(PinArt& art, int atlas, int index, const IconPixels& pixels) {
         uint32_t key = 0, revision = 0;

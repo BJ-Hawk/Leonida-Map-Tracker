@@ -291,19 +291,13 @@ private:
         pan.revision = selection.revision;
     }
 
-    // Work out the entire permutation before touching a single marker. The
-    // game caches each blip's icon by key. Give an entering marker a slot
-    // already showing that image wherever possible. Unchanged IDs stay put.
-    bool planPan(const LiveMapPool& pool, const MapPinView& view, const PausePinSelection& selection,
-                 const std::vector<PausePin>& choices, const std::unordered_set<uint64_t>& collected) {
+    bool samePanPool(const LiveMapPool& pool) const {
+        return pan.pool.pool == pool.pool && pan.pool.slots == pool.slots && pan.pool.flags == pool.flags &&
+               pan.pool.fixedTable == pool.fixedTable && pan.pool.count == pool.count && pan.pool.mask == pool.mask;
+    }
+
+    bool collectPanSlots(const PausePinSelection& selection, const std::vector<PausePin>& choices) {
         const size_t count = selection.entering.size(), leaving = selection.leaving.size();
-        if (!(count || leaving) || pan.selection != &selection ||
-            selection.revision != pan.revision + 1 || pan.choices != choices.data() ||
-            pan.assigned.size() != choices.size() || pan.view != view ||
-            pan.pool.pool != pool.pool || pan.pool.slots != pool.slots || pan.pool.flags != pool.flags ||
-            pan.pool.fixedTable != pool.fixedTable || pan.pool.count != pool.count || pan.pool.mask != pool.mask ||
-            pan.idle.size() + leaving + selection.activeCount() != entries.size() + count)
-            return false;
         pan.first.fill(-1);
         pan.free.clear();
         pan.moves.resize(count);
@@ -317,7 +311,14 @@ private:
         }
         for (size_t i = leaving; i < count; ++i)
             pan.free.push_back({pan.idle[pan.idle.size() - 1 - (i-leaving)]});
-        for (size_t i = 0; i < count; ++i) {
+        return true;
+    }
+
+    // The game caches each blip's icon by key. Prefer a slot that already
+    // shows the right image before assigning any of the remaining slots.
+    bool matchPanPictures(const MapPinView& view, const PausePinSelection& selection,
+                          const std::vector<PausePin>& choices, const std::unordered_set<uint64_t>& collected) {
+        for (size_t i = 0; i < selection.entering.size(); ++i) {
             const auto idx = selection.entering[i];
             const auto& choice = choices[idx];
             if (pan.assigned[idx].entry || choice.collected != collected.contains(choice.marker) ||
@@ -335,6 +336,10 @@ private:
             pan.free[first].taken = true;
             first = pan.free[first].next;
         }
+        return true;
+    }
+
+    bool assignPanSlots(const std::vector<PausePin>& choices) {
         size_t next = 0;
         for (auto& move : pan.moves) {
             if (move.source < 0) {
@@ -347,6 +352,40 @@ private:
             if (!e.labelKey && !choices[move.choice].name.empty()) return false;
         }
         return true;
+    }
+
+    // Work out the entire permutation before touching a single marker.
+    // Unchanged IDs stay put.
+    bool planPan(const LiveMapPool& pool, const MapPinView& view, const PausePinSelection& selection,
+                 const std::vector<PausePin>& choices, const std::unordered_set<uint64_t>& collected) {
+        const size_t count = selection.entering.size(), leaving = selection.leaving.size();
+        if (!(count || leaving) || pan.selection != &selection ||
+            selection.revision != pan.revision + 1 || pan.choices != choices.data() ||
+            pan.assigned.size() != choices.size() || pan.view != view || !samePanPool(pool) ||
+            pan.idle.size() + leaving + selection.activeCount() != entries.size() + count)
+            return false;
+        return collectPanSlots(selection, choices) && matchPanPictures(view, selection, choices, collected) &&
+               assignPanSlots(choices);
+    }
+
+    bool parkUnusedSlots(const LiveMapPool& pool, MapPinView hidden) {
+        hidden.visible = false;
+        for (const auto& free : pan.free) {
+            if (free.taken) continue;
+            auto& e = *free.slot.entry;
+            if (!e.live.update(pool, e.pin.id, e.displayX, e.displayY, hidden, false, false)) return false;
+            e.loan = SIZE_MAX;
+            pan.idle.push_back(free.slot);
+        }
+        return true;
+    }
+
+    static bool samePanLabel(const Entry& e, const PanMove& move, const PausePinSelection& selection,
+                             const std::vector<PausePin>& choices) {
+        if (size_t(move.source) >= selection.leaving.size()) return false;
+        const auto& choice = choices[move.choice];
+        const auto& oldLabel = e.displayed == e.marker ? e.label : choices[selection.leaving[move.source]].name;
+        return oldLabel == (choice.marker == e.marker ? e.label : choice.name);
     }
 
     bool applyPan(const LiveMapPool& pool, const MapPinView& view, const PausePinSelection& selection,
@@ -364,31 +403,24 @@ private:
             const auto& choice = choices[move.choice];
             const bool home = choice.marker == e.marker;
             const auto previousId = e.displayed;
-            bool sameLabel = false;
-            if (size_t(move.source) < leaving) {
-                const auto& oldLabel = previousId == e.marker ? e.label : choices[selection.leaving[move.source]].name;
-                sameLabel = oldLabel == (home ? e.label : choice.name);
-            }
+            const bool sameLabel = samePanLabel(e, move, selection, choices);
             if (!presentPin(e, pool, view, choice.collected, nearest, &filtered,
                             home ? nullptr : &choice, home ? nullptr : move.art, sameLabel) || !e.live.current) return false;
             if (fixedOrder) edits.push_back({slot.ordinal, previousId, {e.displayed, e.displayX, e.displayY}});
             e.loan = home ? SIZE_MAX : move.choice;
             pan.assigned[move.choice] = slot;
         }
-        if (leaving > pan.moves.size()) {
-            auto hidden = view;
-            hidden.visible = false;
-            for (const auto& free : pan.free) {
-                if (free.taken) continue;
-                auto& e = *free.slot.entry;
-                if (!e.live.update(pool, e.pin.id, e.displayX, e.displayY, hidden, false, false)) return false;
-                e.loan = SIZE_MAX;
-                pan.idle.push_back(free.slot);
-            }
-        }
+        if (leaving > pan.moves.size() && !parkUnusedSlots(pool, view)) return false;
         pan.revision = selection.revision;
         pan.selection = &selection;
         return true;
+    }
+
+    const PinArt* fadeReplacement(const Entry& e, const std::vector<PausePin>& choices,
+                                  const MapPinView& view, bool done) const {
+        if (e.displayed == e.marker || e.loan >= choices.size() ||
+            choices[e.loan].marker != e.displayed || !icons) return nullptr;
+        return icons->filterArt(choices[e.loan].icon, view.atlas, 2 * view.fade + int(done));
     }
 #endif
 
@@ -417,10 +449,7 @@ public:
             --fadeLeft;
             if (e.leaving || !e.pin.id || !e.live.current || !e.live.style) continue;
             const bool done = collected.contains(e.displayed);
-            const PinArt* replacement = nullptr;
-            if (e.displayed != e.marker && e.loan < choices.size() &&
-                choices[e.loan].marker == e.displayed && icons)
-                replacement = icons->filterArt(choices[e.loan].icon, view.atlas, 2 * view.fade + int(done));
+            const auto* replacement = fadeReplacement(e, choices, view, done);
             if ((!replacement && e.displayed != e.marker) ||
                 !e.live.fadePicture(pool, e.pin.id, e.displayX, e.displayY, view, done, replacement)) {
                 invalidatePan(); // require a guarded full retry before further edits
@@ -437,6 +466,94 @@ public:
                      const std::unordered_set<uint64_t>&, const std::vector<PausePin>&) { return true; }
 #endif
 
+private:
+    // While paused, a filtered-out marker can lend its native slot to a
+    // marker in view. The original marker keeps ownership of the handle.
+    struct Loans {
+        const MapPinView& view;
+        const std::unordered_set<uint64_t>& collected;
+        const std::unordered_set<uint64_t>* filtered;
+        const std::vector<PausePin>* choices;
+        size_t next = 0;
+
+        bool enabled(const ViseMapIcons* icons) const {
+            return view.pauseMap && view.visible && !view.useOverlayAlpha && filtered && choices && icons;
+        }
+        bool available(const Entry& e) const {
+            return e.pin.id && e.live.style && !e.leaving && !filtered->contains(e.marker) &&
+                   (e.labelKey || e.label.empty());
+        }
+    };
+
+    const PinArt* loanPicture(const Loans& loans, const PausePin& choice) const {
+        if (occupied(choice.marker) || !loans.filtered->contains(choice.marker)) return nullptr;
+        const bool checked = loans.collected.contains(choice.marker);
+        if (checked && !loans.view.showCollected) return nullptr;
+        return icons->filterArt(choice.icon, loans.view.atlas, 2 * loans.view.fade + int(checked));
+    }
+
+    // Reserve loans that are still valid before filling gaps, so a small
+    // pan only reassigns slots whose markers changed.
+    void retainLoans(const Loans& loans) {
+        const auto& choices = *loans.choices;
+        retained.assign(choices.size(), 0);
+        for (auto& e : entries) {
+            if (e.loan >= choices.size()) { e.loan = SIZE_MAX; continue; }
+            const auto& choice = choices[e.loan];
+            if (choice.marker == e.displayed && loans.available(e) && loanPicture(loans, choice))
+                retained[e.loan] = 1;
+            else e.loan = SIZE_MAX;
+        }
+    }
+
+    const PausePin* borrow(Entry& e, Loans& loans, const PinArt*& replacement) {
+        const auto& choices = *loans.choices;
+        if (e.loan != SIZE_MAX) {
+            const auto& choice = choices[e.loan];
+            replacement = loanPicture(loans, choice);
+            return &choice;
+        }
+        while (loans.next < choices.size()) {
+            const auto i = loans.next++;
+            if (retained[i]) continue;
+            const auto& choice = choices[i];
+            replacement = loanPicture(loans, choice);
+            if (!replacement) continue;
+            e.loan = i;
+            return &choice;
+        }
+        return nullptr;
+    }
+
+#ifdef _WIN32
+    bool canUpdatePan(const PausePinSelection* movement, const Loans& loans) const {
+        return movement && movement->limited() && movement->capacity() == entries.size() &&
+               loans.filtered->size() == movement->activeCount() && movement->requested == loans.choices->size() &&
+               pending.empty() && !entries.empty() && !icons->pendingArtwork();
+    }
+#endif
+
+    size_t presentAll(const LiveMapPool& pool, Loans& loans, bool borrowing,
+                      const std::unordered_set<uint64_t>& nearest, size_t& skipped, size_t& visible) {
+        invalidatePan();
+        if (borrowing) retainLoans(loans);
+        size_t updated = 0;
+        for (auto& e : entries) {
+            if (!e.pin.id || !e.live.style) continue;
+            const PausePin* shown = nullptr;
+            const PinArt* replacement = nullptr;
+            if (borrowing && loans.available(e)) shown = borrow(e, loans, replacement);
+            else e.loan = SIZE_MAX;
+            const bool done = loans.collected.contains(shown ? shown->marker : e.marker);
+            if (presentPin(e, pool, loans.view, done, nearest, loans.filtered, shown, replacement)) {
+                ++updated;
+                if (e.live.current) ++visible;
+            } else ++skipped;
+        }
+        return updated;
+    }
+
+public:
     size_t present(const LiveMapPool& pool, MapPinView view, size_t& skipped,
                    const std::unordered_set<uint64_t>& collected = {},
                    const std::unordered_set<uint64_t>& nearest = {},
@@ -444,16 +561,13 @@ public:
                    const std::unordered_set<uint64_t>* filtered = nullptr,
                    const std::vector<PausePin>* choices = nullptr,
                    const PausePinSelection* movement = nullptr) {
-        size_t updated = 0, visible = 0;
         if (partial) *partial = false;
         skipped = 0;
         rememberPool(pool);
-        const bool borrowing = view.pauseMap && view.visible && !view.useOverlayAlpha && filtered && choices && icons;
+        Loans loans{view, collected, filtered, choices};
+        const bool borrowing = loans.enabled(icons);
 #ifdef _WIN32
-        const bool canPan = borrowing && partial && movement && movement->limited() &&
-                            movement->capacity() == entries.size() && filtered->size() == movement->activeCount() &&
-                            movement->requested == choices->size() && pending.empty() && !entries.empty() &&
-                            !icons->pendingArtwork();
+        const bool canPan = borrowing && partial && canUpdatePan(movement, loans);
         if (canPan && planPan(pool, view, *movement, *choices, collected) &&
             applyPan(pool, view, *movement, *choices, nearest, *filtered)) {
             *partial = true;
@@ -462,57 +576,8 @@ public:
 #endif
         // Any pool, artwork, filter or view change, or a failed guarded
         // update, goes through the full ownership and retry path.
-        invalidatePan();
-        const auto available = [&](const Entry& e) {
-            return e.pin.id && e.live.style && !e.leaving && !filtered->contains(e.marker) &&
-                   (e.labelKey || e.label.empty());
-        };
-        const auto picture = [&](const PausePin& choice) -> const PinArt* {
-            if (occupied(choice.marker) || !filtered->contains(choice.marker)) return nullptr;
-            const bool checked = collected.contains(choice.marker);
-            if (checked && !view.showCollected) return nullptr;
-            return icons->filterArt(choice.icon, view.atlas, 2 * view.fade + int(checked));
-        };
-        // A small pan changing a handful of winners should only reassign
-        // those slots. Reserve the loans that are still valid before filling gaps.
-        if (borrowing) {
-            retained.assign(choices->size(), 0);
-            for (auto& e : entries) {
-                if (e.loan >= choices->size()) { e.loan = SIZE_MAX; continue; }
-                const auto& choice = (*choices)[e.loan];
-                if (choice.marker == e.displayed && available(e) && picture(choice))
-                    retained[e.loan] = 1;
-                else e.loan = SIZE_MAX;
-            }
-        }
-        size_t next = 0;
-        for (auto& e : entries) {
-            if (!e.pin.id || !e.live.style) continue;
-            const PausePin* shown = nullptr;
-            const PinArt* replacement = nullptr;
-            if (borrowing && available(e)) {
-                if (e.loan != SIZE_MAX) {
-                    shown = &(*choices)[e.loan];
-                    replacement = picture(*shown);
-                } else {
-                    while (next < choices->size()) {
-                        const auto i = next++;
-                        if (retained[i]) continue;
-                        const auto& choice = (*choices)[i];
-                        replacement = picture(choice);
-                        if (!replacement) continue;
-                        e.loan = i;
-                        shown = &choice;
-                        break;
-                    }
-                }
-            } else e.loan = SIZE_MAX;
-            const bool done = collected.contains(shown ? shown->marker : e.marker);
-            if (presentPin(e, pool, view, done, nearest, filtered, shown, replacement)) {
-                ++updated;
-                if (e.live.current) ++visible;
-            } else ++skipped;
-        }
+        size_t visible = 0;
+        const auto updated = presentAll(pool, loans, borrowing, nearest, skipped, visible);
 #ifdef _WIN32
         if (canPan && !skipped && updated == entries.size() && visible == movement->activeCount())
             indexPan(pool, view, *movement, *choices);
@@ -635,13 +700,17 @@ public:
     bool empty() const { return entries.empty(); }
 
 private:
+    static bool hidePin(const Entry& e, const MapPinView& view, const std::unordered_set<uint64_t>* filtered,
+                        const PausePin* shown) {
+        return e.leaving || (!shown && (e.spare || (view.visible && filtered && !filtered->contains(e.marker))));
+    }
+
     bool presentPin(Entry& e, const LiveMapPool& pool, const MapPinView& view, bool done,
                     const std::unordered_set<uint64_t>& nearest,
                     const std::unordered_set<uint64_t>* filtered, const PausePin* shown, const PinArt* replacement,
                     bool sameLabel = false) {
         auto selected = view;
-        if (e.leaving || (!shown && (e.spare || (view.visible && filtered && !filtered->contains(e.marker)))))
-            selected.visible = false;
+        if (hidePin(e, view, filtered, shown)) selected.visible = false;
         const bool nearby = !e.leaving && !e.spare && !view.visible && nearest.contains(e.marker);
         const auto id = shown ? shown->marker : e.marker;
         if (!e.live.update(pool, e.pin.id, e.displayX, e.displayY, selected, done, nearby, shown, replacement))
