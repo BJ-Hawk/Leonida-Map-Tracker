@@ -14,6 +14,22 @@ namespace {
 
 constexpr uintptr_t kRvaMapMgr               = 0x074FC260ull;
 constexpr uintptr_t kRvaEventHub             = 0x07F00518ull;
+constexpr uintptr_t kRvaMapFilterStack       = 0x098F8050ull;  // map_ctx_stack_room and count in VISE
+constexpr uintptr_t kMapPanelVtable          = 0x063112E0ull;
+constexpr uintptr_t kMapControlsVtable       = 0x061A16D0ull;
+constexpr uintptr_t kBackdropVtable          = 0x061A0F90ull;
+constexpr uintptr_t kMapContainerVtable      = 0x06312440ull;
+constexpr uintptr_t kRowVtable               = 0x06310470ull;
+constexpr uintptr_t kGridVtable              = 0x063100A0ull;
+constexpr uintptr_t kActionRowVtable         = 0x0631AD00ull;
+constexpr uintptr_t kButtonVtable            = 0x0619D8F0ull;
+constexpr uintptr_t kTextVtable              = 0x061A2C90ull;
+constexpr uintptr_t kWidgetParent            = 0x70;
+constexpr uintptr_t kWidgetScale             = 0x108;
+constexpr uintptr_t kWidgetBounds            = 0x118;
+constexpr uintptr_t kWidgetVisible           = 0x155;
+constexpr uintptr_t kWidgetChildCount        = 0x16C;
+constexpr uintptr_t kWidgetChildren          = 0x170;
 constexpr uintptr_t kRvaNormToWorldFn        = 0x022DA8C0ull;
 constexpr uint32_t  kMapCamChannelId         = 0x23u;
 constexpr uintptr_t kMapCamListenerOffset    = 0x2B0ull;
@@ -84,6 +100,124 @@ bool copyBlockSeh(uint64_t src, void* dst, size_t bytes) {
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
+    }
+}
+
+// Only called inside the guarded read below. Check both ends of each
+// parent/child link because the game can rebuild the menu between frames.
+uint64_t mapPanelChild(uint64_t parent, uint32_t index, uintptr_t expectedVtable) {
+    if (!parent) return 0;
+    const auto count = *reinterpret_cast<const uint32_t*>(parent + kWidgetChildCount);
+    if (count <= index || count > 512) return 0;
+    const auto children = *reinterpret_cast<const uint64_t*>(parent + kWidgetChildren);
+    if (!ptrOk(children)) return 0;
+    const auto child = reinterpret_cast<const uint64_t*>(children)[index];
+    if (!ptrOk(child) || *reinterpret_cast<const uintptr_t*>(child) != expectedVtable ||
+        *reinterpret_cast<const uint64_t*>(child + kWidgetParent) != parent) return 0;
+    return child;
+}
+
+uint64_t mapControls(uintptr_t base, uint64_t cam) {
+    const auto panel = *reinterpret_cast<const uint64_t*>(cam + kWidgetParent);
+    if (!ptrOk(panel) || *reinterpret_cast<const uintptr_t*>(panel) != base + kMapPanelVtable) return 0;
+    return mapPanelChild(panel, 1, base + kMapControlsVtable);
+}
+
+uint64_t visibleChild(uint64_t parent, uint32_t index, uintptr_t expectedVtable) {
+    const auto child = mapPanelChild(parent, index, expectedVtable);
+    return child && *reinterpret_cast<const uint8_t*>(child + kWidgetVisible) == 1 ? child : 0;
+}
+
+bool filterBackdropVisibleSeh(uintptr_t base, uint64_t cam) {
+    __try {
+        return visibleChild(mapControls(base, cam), 0, base + kBackdropVtable) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Short labels and detail cards keep different backgrounds. The inactive
+// one retains its last size, and the outer layout includes extra padding.
+uint64_t floatingBackdrop(uintptr_t base, uint64_t content) {
+    if (!content) return 0;
+    const auto label = visibleChild(content, 3, base + kGridVtable);
+    if (const auto bg = visibleChild(label, 0, base + kBackdropVtable)) return bg;
+    const auto card = visibleChild(content, 0, base + kRowVtable);
+    const auto body = visibleChild(card, 0, base + kGridVtable);
+    return visibleChild(body, 0, base + kBackdropVtable);
+}
+
+struct WidgetBounds {
+    float width, height, left, top;
+};
+
+MapDescriptionBounds normalizedBounds(const WidgetBounds& canvas, const WidgetBounds& box) {
+    // The UI canvas can differ from the viewport used for map projection.
+    if (!(canvas.width > 0 && canvas.height > 0 && std::isfinite(canvas.width) && std::isfinite(canvas.height) &&
+          box.width > 0 && box.width <= canvas.width && box.height > 0 && box.height <= canvas.height)) return {};
+    const float x = box.left - canvas.left, y = box.top - canvas.top;
+    if (!(x < canvas.width && y < canvas.height && x + box.width > 0 && y + box.height > 0)) return {};
+    return {std::max(0.f, x / canvas.width), std::max(0.f, y / canvas.height),
+            std::min(1.f, (x + box.width) / canvas.width), std::min(1.f, (y + box.height) / canvas.height)};
+}
+
+MapDescriptionBounds widgetRect(const WidgetBounds& canvas, uint64_t widget, float sx, float sy) {
+    WidgetBounds box;
+    std::memcpy(&box, reinterpret_cast<const void*>(widget + kWidgetBounds), sizeof(box));
+    // Positions already include the parent transform. Only sizes are local.
+    box.width *= sx;
+    box.height *= sy;
+    return normalizedBounds(canvas, box);
+}
+
+// The action under a detail card (e.g. Invite Lucia) has a zero-height
+// layout row. Its visible button and label supply the actual edges.
+// PengVIn wraps __try in a lambda, so its returns need a deducible type.
+MapDescriptionBounds readActionSeh(uintptr_t base, uint64_t content, const WidgetBounds& canvas, float sx, float sy) {
+    __try {
+        const auto row = visibleChild(content, 1, base + kActionRowVtable);
+        if (!row) return MapDescriptionBounds{};
+        const auto button = visibleChild(row, 0, base + kButtonVtable);
+        const auto label = visibleChild(row, 1, base + kTextVtable);
+        if (!button || !label) return MapDescriptionBounds{};
+        float scale[2];
+        std::memcpy(scale, reinterpret_cast<const void*>(row + kWidgetScale), sizeof(scale));
+        const auto key = widgetRect(canvas, button, sx * scale[0], sy * scale[1]);
+        const auto text = widgetRect(canvas, label, sx * scale[0], sy * scale[1]);
+        if (key == MapDescriptionBounds{} || text == MapDescriptionBounds{}) return MapDescriptionBounds{};
+        return MapDescriptionBounds{std::min(key.left, text.left), std::min(key.top, text.top),
+                                    std::max(key.right, text.right), std::max(key.bottom, text.bottom)};
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return {};
+    }
+}
+
+enum class DescriptionSlot : uint32_t { Mission = 1, Floating = 3 };
+
+// Guard each branch independently so rebuilding one panel cannot drop the other.
+MapDescriptionBounds readDescriptionSeh(uintptr_t base, uint64_t cam, DescriptionSlot slot,
+                                        MapDescriptionBounds* action = nullptr) {
+    __try {
+        const auto controls = mapControls(base, cam);
+        if (!controls || *reinterpret_cast<const uint8_t*>(controls + kWidgetVisible) != 1)
+            return MapDescriptionBounds{};
+        const auto container = visibleChild(controls, static_cast<uint32_t>(slot), base + kMapContainerVtable);
+        const auto row = visibleChild(container, 0, base + kRowVtable);
+        const auto grid = visibleChild(row, 0, base + kGridVtable);
+        const auto content = slot == DescriptionSlot::Floating ? visibleChild(grid, 0, base + kGridVtable) : 0;
+        const auto backdrop = slot == DescriptionSlot::Mission
+            ? visibleChild(grid, 0, base + kBackdropVtable) : floatingBackdrop(base, content);
+        if (!backdrop) return MapDescriptionBounds{};
+        WidgetBounds canvas;
+        float scale[2];
+        std::memcpy(&canvas, reinterpret_cast<const void*>(controls + kWidgetBounds), sizeof(canvas));
+        std::memcpy(scale, reinterpret_cast<const void*>(row + kWidgetScale), sizeof(scale));
+        const auto bounds = widgetRect(canvas, backdrop, scale[0], scale[1]);
+        if (action && bounds != MapDescriptionBounds{})
+            *action = readActionSeh(base, content, canvas, scale[0], scale[1]);
+        return bounds;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return {};
     }
 }
 
@@ -444,6 +578,24 @@ bool NativeMapCamReader::poll(NativeMapSnapshot& out) {
                 cnx, cny, projOk ? 1 : 0);
     }
     return true;
+}
+
+bool NativeMapCamReader::filterMenuExpanded() const {
+    // At level one the player can still be choosing a category with the
+    // entire list open. Only the next Back closes the list and restores the tabs.
+    struct { uint32_t capacity, depth; } stack{};
+    if (!m_verified || kRvaMapFilterStack + sizeof(stack) > m_imageSize ||
+        !copyBlockSeh(m_base + kRvaMapFilterStack, &stack, sizeof(stack))) return false;
+    if (stack.capacity != 10 || !stack.depth || stack.depth > stack.capacity) return false;
+    return stack.depth > 1 || (ptrOk(m_lastCam) && filterBackdropVisibleSeh(m_base, m_lastCam));
+}
+
+MapDescriptions NativeMapCamReader::descriptionBounds() const {
+    if (!m_verified || !ptrOk(m_lastCam)) return {};
+    MapDescriptions result{};
+    result.floating = readDescriptionSeh(m_base, m_lastCam, DescriptionSlot::Floating, &result.action);
+    result.mission = readDescriptionSeh(m_base, m_lastCam, DescriptionSlot::Mission);
+    return result;
 }
 
 bool NativeMapCamReader::readObjects(void* camOut, void* mgrOut, size_t bytes) const {

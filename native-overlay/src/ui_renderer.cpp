@@ -166,6 +166,8 @@ void UiRenderer::render(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasMa
         if (st.nativeMap.active) {
             if (st.cfg.overlayEnabled) {
                 renderNativeMapPins(dc, st, icons, tel);
+                if (!st.nativeOnly() || st.districtNamesDrawn || st.pinnedMarker.valid())
+                    st.mapMask.clearPanels(dc, m_backdrop);
             }
             if (st.cfg.showMapBanner) {
                 renderNativeMapBanner(dc, st);
@@ -432,7 +434,7 @@ static void projectCandidates(OverlayAppState& st, const Dataset& ds, const std:
             ? projectIndexedPin(st, ds, i, indices[i], margin, pin)
             : projectMapPin(st, ds, i, margin, pin);
         if (layer == OverlayAppState::PinLayer::Hidden) continue;
-        st.visiblePins.push_back(pin);
+        if (!st.mapMask.contains(pin.sx, pin.sy)) st.visiblePins.push_back(pin);
         if (layer == OverlayAppState::PinLayer::Overlay)
             draw(ds, ds.markers[i], pin.ref, pin.sx, pin.sy, pin.collected);
     }
@@ -487,13 +489,13 @@ bool UiRenderer::hitViewMatches(const NativeMapSnapshot& cam, float w, float h) 
 }
 
 // Hit testing must track a native pan or zoom even if the overlay itself
-// has no visible change. The same projection serves both paths.
+// has no visible change. The same projection and masks serve both paths.
 void UiRenderer::updateLiveHits(OverlayAppState& st, float w, float h, bool force) {
     st.viewW = w;
     st.viewH = h;
     st.liveDrawDistricts = drawDistrictsAtZoom(st);
     const auto& cam = st.nativeMap;
-    if (!force && m_haveHits && !st.menuOpen &&
+    if (!force && m_haveHits && !st.menuOpen && !st.mapMaskChanged &&
         m_hitRevision == st.gameBlipRevision && m_hitProgress == st.data.collectionRevision &&
         hitViewMatches(cam, w, h) && m_hitSource == st.cfg.source &&
         m_hitDistrict == st.data.districtFilter && m_hitHide == st.hidingCollected() &&

@@ -3945,7 +3945,8 @@ int main(int argc, char** argv) {
             return px;
         };
 
-        // Draw two missing cells on either side of one live native pin.
+        // Draw one missing cell, one live native pin and one pin underneath
+        // the compact strip. Check actual output, not just the atlas index.
         {
             auto view = std::make_unique<lmap::OverlayAppState>();
             auto& settings = view->cfg;
@@ -3977,6 +3978,7 @@ int main(int argc, char** argv) {
             }
             ds.buildWorldGrid();
             view->setGamePins({{std::hash<std::string>{}(ds.markers[1].progressKey), pinX[1], 120.f}});
+            view->mapMask = lmap::PauseMapMask::layout(1920, 1080);
             auto target = makeTarget();
             d2dCtx->SetTarget(target.Get());
             std::vector<std::vector<uint8_t>> samples;
@@ -3991,7 +3993,7 @@ int main(int argc, char** argv) {
                     middle += px[(y*160 + pinX[1]+i)*4+3];
                     right += px[(y*160 + pinX[2]+i)*4+3];
                 }
-                if (!left || middle || !right) return -1;
+                if (left || middle || !right) return -1;
                 samples.push_back(px);
                 return right;
             };
@@ -4005,7 +4007,7 @@ int main(int argc, char** argv) {
             const auto plain = paint();
             CHECK(samples[0] == samples.back());
             // Measure the actual vertical centre when a sheet has no native
-            // resting image and the overlay renderer owns the full fade.
+            // resting image and the clipped renderer owns the full fade.
             for (int a = 0; a < 6; ++a) {
                 settings.iconSet = a < 4 ? 0 : a-3;
                 settings.iconStyle = a < 4 ? a : 0;
@@ -4026,7 +4028,7 @@ int main(int argc, char** argv) {
             }
             settings.iconStyle = settings.iconSet = 0;
             view->pinFade = 1.f;
-            std::puts("[PASS] All six uncollected icons fade within a quarter pixel of their original vertical centre");
+            std::puts("[PASS] All six masked uncollected icons fade within a quarter pixel of their original vertical centre");
             ds.markers.back().collectedCached = true;
             const auto done = paint();
             view->pinFade = .12f;
@@ -4036,6 +4038,7 @@ int main(int argc, char** argv) {
             // over capacity and one unpublished. Only the extra may get pixels.
             view->pinFade = 1.f;
             view->drawMissingPins = false;
+            view->mapMask = {};
             const auto pinIdAt = [&](size_t i) { return std::hash<std::string>{}(ds.markers[i].progressKey); };
             const auto renderExtras = [&] {
                 if (view->nativeOnly()) ui.updateLiveHits(*view, 1920, 1080, true);
@@ -4065,8 +4068,98 @@ int main(int argc, char** argv) {
             CHECK(renderExtras() == 7 && view->visiblePins.size() == 3);
             for (const auto& hit : view->visiblePins) CHECK(std::abs(hit.sy - 120.f) < .01f);
             std::puts("[PASS] Overflow Hide and Overlay pixels, per-ID ownership, no unpublished hits or double draws");
+            // The game lifts icons by 1.7% of the view height. Put the entire
+            // icon within the left panel, clear of the gap below the header.
+            settings.offsetWy = 24.;
+            view->mapMaskChanged = false;
+            view->updatePauseMask(1920, 1080, false);
+            CHECK(view->mapMaskChanged && view->mapMask.contains(pinX[0], 120) && !view->mapMask.contains(pinX[1], 120));
+            CHECK(view->mapMask.contains(960, 50) && view->mapMask.contains(1800, 130) && view->mapMask.contains(1800, 920));
+            // Opening and closing a category updates pixels and hits at a fixed camera.
+            view->updatePauseMask(1920, 1080, true);
+            CHECK(view->mapMask.contains(pinX[2], 120) && !view->mapMask.contains(960, 50));
+            CHECK(renderExtras() == 0 && view->visiblePins.empty());
+            view->updatePauseMask(1920, 1080, false);
+            CHECK(view->mapMask.contains(960, 50));
+            CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
+            // Hover and checklist independently cover the right and middle pins.
+            const lmap::MapDescriptionBounds hover{120.f / 1920, 110.f / 1080, 1, 1};
+            const lmap::MapDescriptionBounds mission{90.f / 1920, 110.f / 1080, 115.f / 1920, 1};
+            view->updatePauseMask(1920, 1080, false, {hover, {}});
+            CHECK(renderExtras() == 2 && view->visiblePins.size() == 1);
+            view->updatePauseMask(1920, 1080, false, {hover, mission});
+            CHECK(renderExtras() == 0 && view->visiblePins.empty());
+            view->updatePauseMask(1920, 1080, false, {{}, mission});
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
+            // The optional button below a stationary card has its own clip and hit area.
+            const lmap::MapDescriptionBounds cardAbove{120.f / 1920, 94.f / 1080, 1, 100.f / 1080};
+            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, hover});
+            CHECK(renderExtras() == 0 && view->visiblePins.empty());
+            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, {}});
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
+            view->updatePauseMask(1920, 1080, false);
+            CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
+            settings.nativeMapPins = true;
+            view->setGamePins({{pinIdAt(1), pinX[1], 120.f}});
+            view->overflowPinIds = {pinIdAt(0), pinIdAt(2)};
+            CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
+            view->updatePauseMask(1920, 1080, false, {{120.f / 1920, 95.f / 1080, 1, 1}, {}});
+            CHECK(renderExtras() == 0 && view->visiblePins.size() == 1);
+            view->updatePauseMask(1920, 1080, true);
+            CHECK(renderExtras() == 0 && view->visiblePins.empty());
+            std::puts("[PASS] Pause menu panels clip Overlay and overflow pixels and hits");
             d2dCtx->SetTarget(rt.Get());
-            std::puts("[PASS] Six distinct rendered icons, switch back, collected fade, and native deduplication");
+            std::puts("[PASS] Six distinct rendered icons, switch back, collected fade, menu clipping and native deduplication");
+        }
+
+        // Full-map occlusion. Sample a real WARP render target across panel edges,
+        // including a pin centred just outside the rail with part of it underneath.
+        {
+            using Mask = lmap::PauseMapMask;
+            const auto full = Mask::layout(3840.f, 2160.f);
+            CHECK(full.contains(1279.f, 156.f) && full.contains(1905.f, 114.f));
+            CHECK(full.contains(102.f, 744.f) && full.contains(123.f, 1005.f));
+            CHECK(!full.contains(290.f, 738.f) && !full.contains(703.f, 228.f));
+            const auto ultra = Mask::layout(2000.f, 835.f);
+            CHECK(ultra.contains(37.f, 40.f) && ultra.contains(1690.f, 60.f) && !ultra.contains(1800.f, 60.f));
+            CHECK(ultra.contains(1901.f, 111.f) && ultra.contains(1748.f, 764.f));
+            CHECK(!ultra.contains(1900.f, 230.f));
+            CHECK(Mask::layout(3840.f / 1.75f, 2160.f / 1.75f).contains(143.f / 1.75f, 594.f / 1.75f));
+            CHECK(!full.contains(37, 220) && full.contains(38, 220) && !full.contains(38, 219));
+            CHECK(full.contains(186, 1244) && !full.contains(187, 1244) && !full.contains(186, 1245));
+            const auto expanded = Mask::layout(3840.f, 2160.f, true);
+            CHECK(expanded.contains(0, 0) && expanded.contains(1087, 2159) && !expanded.contains(1088, 780));
+            CHECK(!expanded.contains(1905, 114) && expanded.contains(3600, 260) && expanded.contains(3600, 1840));
+            CHECK(!full.contains(2062, 1080) && !expanded.contains(2062, 1080));
+            CHECK(!Mask::layout(0, 0, true).contains(30, 30));
+            const auto mask = Mask::layout(1920.f, 1080.f);
+            CHECK(!mask.contains(380, 780));
+            auto cut = makeTarget();
+            CHECK(cut != nullptr);
+            d2dCtx->SetTarget(cut.Get());
+            for (float backdrop : {0.0f, 1.0f / 255.0f}) {
+                d2dCtx->BeginDraw();
+                d2dCtx->Clear(D2D1::ColorF(1, 0, 0, 1));
+                mask.clearPanels(d2dCtx.Get(), backdrop);
+                CHECK(SUCCEEDED(d2dCtx->EndDraw()));
+                const auto px = readPixels(cut.Get());
+                CHECK(px.size() == 160 * 160 * 4);
+                const auto alpha = [&](int x, int y) { return px[4 * (160 * y + x) + 3]; };
+                const int cleared = backdrop == 0 ? 0 : 1;
+                CHECK(alpha(125, 92) == cleared && alpha(125, 93) == 255);
+                CHECK(alpha(18, 120) == 255 && alpha(19, 120) == cleared && alpha(45, 99) == 255);
+                CHECK(alpha(92, 120) == cleared && alpha(94, 120) == 255);
+                d2dCtx->BeginDraw();
+                d2dCtx->Clear(D2D1::ColorF(1, 0, 0, 1));
+                Mask::layout(192.f, 108.f, true).clearPanels(d2dCtx.Get(), backdrop);
+                CHECK(SUCCEEDED(d2dCtx->EndDraw()));
+                const auto open = readPixels(cut.Get());
+                CHECK(open.size() == px.size());
+                CHECK(open[4 * (160 * 2 + 53) + 3] == cleared && open[4 * (160 * 2 + 55) + 3] == 255);
+                CHECK(open[4 * (160 * 107) + 3] == cleared && open[4 * (160 * 2 + 125) + 3] == 255);
+            }
+            d2dCtx->SetTarget(rt.Get());
+            std::printf("[PASS] Pause map: header, filter panels, cash, hints, DPI, ultrawide and pixel clipping\n");
         }
 
         // Direct drawing of a collected pin (alpha 1: body at 0.40, badge at 0.96)
@@ -5215,12 +5308,13 @@ int main(int argc, char** argv) {
 
     {
         // Read where the game keeps it, and kept up to date on a still map. A pretend game, in memory.
-        constexpr size_t kImage = 0x8000000;
+        constexpr size_t kImage = 0x9900000;
         auto* base = static_cast<uint8_t*>(VirtualAlloc(nullptr, kImage, MEM_RESERVE, PAGE_READWRITE));
         auto* heap = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x40000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
         CHECK(base && heap);
         auto page = [&](size_t rva) { return VirtualAlloc(base + rva, 0x1000, MEM_COMMIT, PAGE_READWRITE) != nullptr; };
         CHECK(page(0) && page(0x74FC000) && page(0x7F00000) && page(0x22DA000));
+        CHECK(page(0x98F8000));
         auto put = [](uint8_t* at, auto value) { std::memcpy(at, &value, sizeof(value)); };
         auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
         dos->e_magic = IMAGE_DOS_SIGNATURE;
@@ -5256,6 +5350,168 @@ int main(int argc, char** argv) {
         CHECK(mapSnap.vpW == 1920.0f && mapSnap.cursorX == 700.0f && mapSnap.cursorY == 300.0f);
         put(vp + 0x19A58, 900.0f);  // the map does not move, the cursor does
         CHECK(reader.pollSynced(10.01, 40, mapSnap) && mapSnap.cursorX == 900.0f);
+
+        // The same category stays selected through both Back presses. The
+        // second press changes only the backdrop, even on a stationary map.
+        auto* panel = heap + 0x30000;
+        auto* controls = heap + 0x31000;
+        auto* backdrop = heap + 0x32000;
+        put(cam + 0x70, panel);
+        put(panel, base + 0x63112E0);
+        put(panel + 0x16C, 4u);
+        put(panel + 0x170, panel + 0x200);
+        put(panel + 0x200, cam);
+        put(panel + 0x208, controls);
+        put(controls, base + 0x61A16D0);
+        put(controls + 0x70, panel);
+        put(controls + 0x16C, 5u);
+        put(controls + 0x170, controls + 0x200);
+        put(controls + 0x200, backdrop);
+        put(backdrop, base + 0x61A0F90);
+        put(backdrop + 0x70, controls);
+        put(base + 0x98F8050, 10u);
+        const auto menu = [&](unsigned depth, uint8_t visible, bool expanded) {
+            put(base + 0x98F8054, depth);
+            put(backdrop + 0x155, visible);
+            auto mask = lmap::PauseMapMask::layout(3840, 2160, reader.filterMenuExpanded());
+            return mask.contains(865, 530) == expanded && mask.contains(1905, 114) != expanded &&
+                   mask.contains(112, 730) && !mask.contains(1088, 530);
+        };
+        CHECK(menu(1, 0, false));  // icon strip
+        CHECK(menu(2, 1, true));   // list item
+        CHECK(menu(3, 1, true));   // nested list
+        CHECK(menu(2, 1, true));
+        CHECK(menu(1, 1, true));   // back to category selection, list still open
+        CHECK(menu(1, 0, false));  // back to map, tabs restored
+        put(backdrop + 0x70, panel);  // stale child during a rebuild
+        CHECK(menu(1, 1, false));
+        put(backdrop + 0x70, controls);
+        put(panel + 0x16C, 1u);
+        CHECK(menu(1, 1, false));
+        CHECK(menu(2, 1, true));
+        std::puts("[PASS] Level one keeps the full mask until the category panel closes");
+
+        put(panel + 0x16C, 4u);
+        put(controls + 0x155, uint8_t{1});
+        put(controls + 0x118, 3840.f);
+        put(controls + 0x11C, 2160.f);
+        auto* nextWidget = heap + 0x33000;
+        auto addWidget = [&](uint8_t* parent, unsigned index, size_t type) {
+            auto* widget = nextWidget;
+            nextWidget += 0x400;
+            put(parent + 0x16C, index + 1);
+            put(parent + 0x170, parent + 0x200);
+            put(parent + 0x200 + index * 8, widget);
+            put(widget, base + type);
+            put(widget + 0x70, parent);
+            put(widget + 0x155, uint8_t{1});
+            put(widget + 0x108, 1.f);
+            put(widget + 0x10C, 1.f);
+            return widget;
+        };
+        auto* mission = addWidget(controls, 1, 0x6312440);
+        auto* missionRow = addWidget(mission, 0, 0x6310470);
+        auto* missionGrid = addWidget(missionRow, 0, 0x63100A0);
+        auto* missionBg = addWidget(missionGrid, 0, 0x61A0F90);
+        put(missionGrid + 0x155, uint8_t{0});
+        auto* container = addWidget(controls, 3, 0x6312440);
+        auto* row = addWidget(container, 0, 0x6310470);
+        auto* grid = addWidget(row, 0, 0x63100A0);
+        auto* content = addWidget(grid, 0, 0x63100A0);
+        auto* card = addWidget(content, 0, 0x6310470);
+        auto* body = addWidget(card, 0, 0x63100A0);
+        auto* cardBg = addWidget(body, 0, 0x61A0F90);
+        auto* prompt = addWidget(content, 1, 0x631AD00);
+        auto* button = addWidget(prompt, 0, 0x619D8F0);
+        auto* promptText = addWidget(prompt, 1, 0x61A2C90);
+        put(prompt + 0x155, uint8_t{0});
+        auto* label = addWidget(content, 3, 0x63100A0);
+        auto* labelBg = addWidget(label, 0, 0x61A0F90);
+        // Vary all four edges without moving the map. Scale the output to
+        // a different size from both the camera viewport and the UI canvas.
+        for (auto* bg : {labelBg, cardBg}) {
+            put(label + 0x155, uint8_t(bg == labelBg));
+            put(card + 0x155, uint8_t(bg == cardBg));
+            for (int i = 0; i < 128; ++i) {
+                const float step = i + (bg == labelBg ? 0.f : 0.5f);
+                const float x = 2000.f + step, y = 1000.f - 3*step;
+                const float w = 250.f + 5*step, h = 150.f + 7*step;
+                put(bg + 0x118, w);
+                put(bg + 0x11C, h);
+                put(bg + 0x120, x);
+                put(bg + 0x124, y);
+                const auto mask = lmap::PauseMapMask::layout(2560, 1440, true, reader.descriptionBounds());
+                const auto hit = [&](float px, float py) { return mask.contains(px / 1.5f, py / 1.5f); };
+                CHECK(hit(x+1, y+1) && hit(x+w-1, y+h-1));
+                CHECK(!hit(x-1, y+1) && !hit(x+1, y-1) && !hit(x+w+1, y+1) && !hit(x+1, y+h+1));
+            }
+        }
+        put(cardBg + 0x155, uint8_t{0});  // retained geometry after dismissal
+        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        put(cardBg + 0x155, uint8_t{1});
+        put(cardBg + 0x118, std::nanf(""));
+        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        std::puts("[PASS] Floating descriptions follow 256 different rectangles and release hidden or invalid boxes");
+
+        // Abismo Key, 4K. The checklist is scaled. The hover card includes
+        // a separate title band above the text and follows its own anchor.
+        put(missionGrid + 0x155, uint8_t{1});
+        put(missionRow + 0x108, 0.97142857f);
+        put(missionRow + 0x10C, 0.97142857f);
+        put(missionBg + 0x118, 1040.f);
+        put(missionBg + 0x11C, 684.f);
+        put(missionBg + 0x120, 315.714f);
+        put(missionBg + 0x124, 213.714f);
+        put(cardBg + 0x118, 1072.f);
+        put(cardBg + 0x11C, 750.65f);
+        put(cardBg + 0x120, 2060.87f);
+        put(cardBg + 0x124, 704.675f);
+        put(label + 0x155, uint8_t{1});
+        put(labelBg + 0x155, uint8_t{0});  // wrapper still visible
+        const auto descriptions = [&] {
+            return lmap::PauseMapMask::layout(3840, 2160, false, reader.descriptionBounds());
+        };
+        const auto both = descriptions();
+        CHECK(both.contains(316, 214) && both.contains(1325, 878));
+        CHECK(!both.contains(315, 214) && !both.contains(1327, 780) && !both.contains(600, 879));
+        CHECK(both.contains(2061, 705) && both.contains(2300, 760) && both.contains(3132, 1455));
+        CHECK(!both.contains(2300, 704) && !both.contains(3133, 760) && !both.contains(2300, 1456));
+        CHECK(!both.contains(1650, 780));  // visible map between the two panels
+
+        // Manatee Motel, 4K. The zero-height Invite Lucia row has two visible children.
+        put(cardBg + 0x124, 718.025f);
+        put(cardBg + 0x11C, 691.95f);
+        put(button + 0x118, 64.f);
+        put(button + 0x11C, 64.f);
+        put(button + 0x120, 2094.87f);
+        put(button + 0x124, 1449.975f);
+        put(promptText + 0x118, 342.85f);
+        put(promptText + 0x11C, 72.65f);
+        put(promptText + 0x120, 2176.87f);
+        put(promptText + 0x124, 1445.65f);
+        put(prompt + 0x155, uint8_t{1});
+        const auto invite = descriptions();
+        CHECK(invite.contains(2125, 1482) && invite.contains(2300, 1482) && invite.contains(2490, 1482));
+        CHECK(!invite.contains(2300, 1425) && !invite.contains(2520, 1482) && !invite.contains(2300, 1519));
+        CHECK(invite.contains(2300, 1409) && invite.contains(600, 780));
+        put(prompt + 0x155, uint8_t{0});
+        CHECK(!descriptions().contains(2300, 1482) && descriptions().contains(2300, 1409));
+        put(prompt + 0x155, uint8_t{1});
+        put(promptText + 0x70, card);  // stale child
+        CHECK(!descriptions().contains(2300, 1482) && descriptions().contains(2300, 1409));
+        std::puts("[PASS] Optional Invite partner prompt clips only its own row and releases stale bounds");
+        put(card + 0x155, uint8_t{0});
+        CHECK(descriptions().contains(600, 780) && !descriptions().contains(2300, 760));
+        put(card + 0x155, uint8_t{1});
+        put(missionGrid + 0x155, uint8_t{0});
+        CHECK(!descriptions().contains(600, 780) && descriptions().contains(2300, 760));
+        put(missionGrid + 0x155, uint8_t{1});
+        put(missionRow + 0x108, std::nanf(""));
+        CHECK(!descriptions().contains(600, 780) && descriptions().contains(2300, 760));
+        put(controls + 0x155, uint8_t{0});
+        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        std::puts("[PASS] Scaled mission checklist and hover title and body clip independently on a stationary map");
+
         put(vp + 0x1ABF4, uint8_t{0});  // one missed look
         CHECK(reader.pollSynced(10.02, 40, mapSnap) && mapSnap.active && mapSnap.cursorX == 900.0f);
         VirtualFree(heap, 0, MEM_RELEASE);
@@ -5316,6 +5572,38 @@ int main(int argc, char** argv) {
         st.hoveredMarker = {};
         st.pinnedMarker = {};
         st.menuOpen = true;
+
+        // The native pause menu can move over the last draw's hit list.
+        st.visiblePins.push_back({other, 89.0f, 300.0f, false});
+        st.visiblePins.push_back({pinned, 700.0f, 100.0f, false});
+        input.onMouseMove(st, 97.0f, 300.0f);
+        CHECK(st.hoveredMarker == other);
+        st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f);
+        st.mapMaskChanged = true;
+        st.menuOpen = false;
+        st.pinnedMarker = pinned;  // the queued key must not fall through to this card
+        bridge.quickTeleportRequested = true;
+        input.updateFrame(st, bridge, tel, nullptr, 96.0f, 0.016);
+        lmap::TeleportRequest tp;
+        CHECK(!st.mapMaskChanged && !st.hoveredMarker.valid() && !bridge.takeTeleport(tp));
+        CHECK(st.pinnedMarker == pinned);
+        st.pinnedMarker = {};
+        st.menuOpen = true;
+        input.onMouseMove(st, 97.0f, 300.0f);  // cursor outside, pin behind the left rail
+        CHECK(!st.hoveredMarker.valid());
+        input.onMouseMove(st, 700.0f, 100.0f);
+        CHECK(st.hoveredMarker == pinned);
+        input.onMouseMove(st, 700.0f, 88.0f);  // cursor behind the header, pin outside
+        CHECK(!st.hoveredMarker.valid());
+        input.onLButtonDown(st, bridge, tel, 700.0f, 88.0f);
+        CHECK(!st.pinnedMarker.valid() && closed == 0);
+        st.pinnedMarker = pinned;
+        input.onLButtonDown(st, bridge, tel, 89.0f, 300.0f);
+        CHECK(st.pinnedMarker == pinned && closed == 0);
+        st.pinnedMarker = {};
+        st.mapMask = {};
+        st.visiblePins.resize(2);
+        std::printf("[PASS] Pause panels exclude hidden targets and pointers while preserving search pins\n");
 
         CHECK(checkHiddenHover(st, tel, pinned, other) == 0);
 

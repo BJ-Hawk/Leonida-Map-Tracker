@@ -19,6 +19,7 @@
 #include "minimap_cam.h"
 #include "native_map_cam.h"
 #include "pad_menu.h"
+#include "pause_map_mask.h"
 #include "pause_pin_selection.h"
 #include "shared_state.h"
 #include "ui_strings.h"
@@ -221,6 +222,12 @@ struct OverlayAppState {
 
     // Live native world map camera snapshot (updated at display refresh rate)
     NativeMapSnapshot nativeMap;
+    PauseMapMask mapMask;
+    bool mapMaskChanged = false;
+    void updatePauseMask(float w, float h, bool expanded, MapDescriptions descriptions = {}) {
+        mapMask = PauseMapMask::layout(w, h, expanded, descriptions);
+        mapMaskChanged = true;
+    }
     int autoSyncDelayMs = 40;  // measured delay, never written over the player's own setting
 
     int syncDelayMs() const { return cfg.autoSync ? autoSyncDelayMs : cfg.syncDelayMs; }

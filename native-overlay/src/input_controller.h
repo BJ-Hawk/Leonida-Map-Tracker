@@ -64,7 +64,7 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
                    const std::vector<std::pair<double, double>>& spots, float minDown, float maxUp, float sideDip,
                    float* heightOut = nullptr);
 
-// Cache only the geometry query. Hover hysteresis and
+// Cache only the geometry query. Panel coverage, hover hysteresis and
 // collection filtering are still checked against the current frame.
 class RaisedSpotCache {
 public:

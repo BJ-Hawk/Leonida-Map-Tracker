@@ -692,6 +692,9 @@ void OverlayWindow::threadMain() {
     int radarProbes = 0;
 #endif
     double frameGenCheckSec = 0.0;
+    bool maskExpanded = false;
+    MapDescriptions maskedDescriptions{};
+    float maskW = 0, maskH = 0;
 
     // Less and less often, up to a minute: a system that cannot show the overlay would make a device each time for nothing
     constexpr double kGraphicsWaitSec = 2.0, kGraphicsMaxWaitSec = 60.0;
@@ -939,9 +942,21 @@ void OverlayWindow::threadMain() {
         syncToGameWindow();
         PlayerTelemetry tel = m_bridge ? m_bridge->readTelemetry() : PlayerTelemetry{};
 
-        const bool liveHitsEligible = m_state.liveWorld && m_state.nativeMap.active && m_state.cfg.overlayEnabled && m_visible;
-        const float nextW = liveHitsEligible ? m_width * (96.0f / uiDpi()) : 0.0f;
-        const float nextH = liveHitsEligible ? m_height * (96.0f / uiDpi()) : 0.0f;
+        // Use the very same DIPs as drawing and picking, including after a
+        // monitor, DPI or interface size change. Never crop the projection.
+        const bool maskActive = m_state.liveWorld && m_state.nativeMap.active && m_state.cfg.overlayEnabled && m_visible;
+        const float nextW = maskActive ? m_width * (96.0f / uiDpi()) : 0.0f;
+        const float nextH = maskActive ? m_height * (96.0f / uiDpi()) : 0.0f;
+        const bool expanded = maskActive && m_mapCam.filterMenuExpanded();
+        const auto descriptions = maskActive ? m_mapCam.descriptionBounds() : MapDescriptions{};
+        if (nextW != maskW || nextH != maskH || expanded != maskExpanded || descriptions != maskedDescriptions) {
+            maskW = nextW;
+            maskH = nextH;
+            maskExpanded = expanded;
+            maskedDescriptions = descriptions;
+            m_state.updatePauseMask(maskW, maskH, expanded, descriptions);
+            m_redraw.reset();
+        }
 
         const float cameraViewportW = m_state.nativeMap.vpW;
         const float cameraViewportH = m_state.nativeMap.vpH;
@@ -1399,7 +1414,7 @@ void OverlayWindow::threadMain() {
                 minimapPublished = false;
             }
         }
-        if (liveHitsEligible && m_state.nativeOnly() && !tel.screenFadedOut) {
+        if (maskActive && m_state.nativeOnly() && !tel.screenFadedOut) {
             m_ui.updateLiveHits(m_state, nextW, nextH, !liveHitsActive);
             liveHitsActive = true;
         } else {

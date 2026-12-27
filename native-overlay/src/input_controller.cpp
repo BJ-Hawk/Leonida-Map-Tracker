@@ -112,7 +112,7 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float& height) {
 
 MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
                                                MarkerRef currentHover) const {
-    if (!st.cfg.overlayEnabled) return {};
+    if (!st.cfg.overlayEnabled || st.mapMask.contains(sx, sy)) return {};
     MarkerRef best{};
     float bestD2 = radiusDip * radiusDip;
     const float releaseRadius = radiusDip + 4.0f;
@@ -122,7 +122,7 @@ MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float
         float dy = pin.sy - sy;
         float d2 = dx * dx + dy * dy;
         // The hit list belongs to the last draw. A panel can cover a pin before the next draw.
-        if (d2 >= releaseRadius * releaseRadius) continue;
+        if (d2 >= releaseRadius * releaseRadius || st.mapMask.contains(pin.sx, pin.sy)) continue;
         if (st.hidingCollected() && st.data.isCollected(pin.ref)) continue;
         if (pin.ref == currentHover && d2 < hoverD2) hoverD2 = d2;
         if (d2 < bestD2) {
@@ -1288,6 +1288,17 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         st.detailScroll = 0.0f;
         hoverCovered = true;
     }
+    if (st.mapMaskChanged) {
+        st.mapMaskChanged = false;
+        if (st.hoveredMarker.valid() && (st.mapMask.contains(st.mouseX, st.mouseY) ||
+            std::any_of(st.visiblePins.begin(), st.visiblePins.end(), [&](const ProjectedPin& pin) {
+                return pin.ref == st.hoveredMarker && st.mapMask.contains(pin.sx, pin.sy);
+            }))) {
+            hoverCovered = true;
+            st.hoveredMarker = {};
+            st.detailScroll = 0.0f;
+        }
+    }
 
     // 1. Handle keyboard requests queued from ViceHook keyboard handler
     // VISE queues map key presses until scripts resume. Drain copies of a key we already
@@ -1401,7 +1412,8 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         }
         MarkerRef picked = pickProjectedPinNear(st, st.mouseX, st.mouseY, pickRadius, st.hoveredMarker);
         // The selector on a blip the game lifted off the mod's pin: the card of that pin
-        if (!hoverCovered && !picked.valid()) {
+        const bool covered = hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY);
+        if (!covered && !picked.valid()) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
             const int spot = m_raisedSpot.pick(st, height);
             if (spot >= 0 && st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
@@ -1425,7 +1437,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         if (mouseMoved) st.mapPadInUse = false;
         else if (buttons != 0 || m_padSelector) st.mapPadInUse = true;
         const MapPadAction act = m_mapPadHold.update(buttons, st.cfg.mapPadCollect, st.cfg.mapPadTeleport,
-                                                     !hoverCovered && st.activeDetailMarker().valid(), dt);
+                                                     !covered && st.activeDetailMarker().valid(), dt);
         if (act == MapPadAction::Collect) {
             vh::log("Map pad: %s held, found", mapPadButtonName(st.cfg.mapPadCollect));
             performQuickCollect(st);
@@ -1444,9 +1456,9 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         st.pointerStillSec = 0.0;
     }
 
-    // Resolve queued actions against this frame's pointer. A hidden pin must not let a
+    // Resolve queued actions against this frame's pointer. A panel must not let a
     // key act on the previous hover or fall through to a previously pinned card.
-    const bool covered = st.nativeMap.active && hoverCovered;
+    const bool covered = st.nativeMap.active && (hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY));
     if (bridge.quickCollectRequested.exchange(false) && st.nativeMap.active && !st.menuOpen &&
         m_waysCollect.take(KeyWays::ViceHook, st.animTime) && !covered) {
         performQuickCollect(st);
@@ -1621,6 +1633,7 @@ void InputController::onLButtonDown(OverlayAppState& st, SharedBridge& bridge, c
     }
 
     if (st.nativeMap.active) {
+        if (st.mapMask.contains(x, y)) return;
         MarkerRef picked = pickProjectedPinNear(st, x, y, 22.0f);
         if (picked.valid()) {
             st.pinnedMarker = picked;
