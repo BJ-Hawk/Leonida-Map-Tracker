@@ -1577,7 +1577,7 @@ void InputController::onMouseWheel(OverlayAppState& st, float x, float y, int de
     float notches = static_cast<float>(delta) / 120.0f;
 
     if (st.activeDetailMarker().valid() && ptInRect(st.detailRect, x, y)) {
-        st.detailScroll = std::max(0.0f, st.detailScroll - notches * 44.0f);
+        st.detailScroll = std::clamp(st.detailScroll - notches * 44.0f, 0.0f, st.detailMaxScroll);
         return;
     }
     if (ptInRect(st.menuRect, x, y)) {

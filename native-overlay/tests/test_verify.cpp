@@ -5270,6 +5270,65 @@ int main(int argc, char** argv) {
             draw();
         }
         {
+            // The card shows its whole text: over the game's map it cannot be scrolled
+            using namespace lmap;
+            const auto pinnedBefore = st.pinnedMarker, hoveredBefore = st.hoveredMarker;
+            const bool menuBefore = st.menuOpen, hoverBefore = st.cfg.showDetailOnHover;
+            const float mxBefore = st.mouseX, myBefore = st.mouseY;
+            CHECK(st.data.applyMarkerLanguage(assetsDir / "data", "fr"));
+            st.cfg.showDetailOnHover = true;
+            st.pinnedMarker = {};
+            st.menuOpen = false;
+            st.mouseX = st.mouseY = 1.0f;
+            const auto hover = [&](const std::string& key, float w, float h) {
+                st.hoveredMarker = st.data.refOf(key);
+                st.detailScroll = 0.0f;
+                ui.render(d2dCtx.Get(), st, icons, tel, w, h);
+                return st.hoveredMarker.valid();
+            };
+            const auto tall = [&] { return st.detailRect.bottom - st.detailRect.top; };
+            int guides = 0;
+            for (const auto& m : st.data.mapgenie.markers) {
+                if (m.displayDescription().size() < 700) continue;
+                ++guides;
+                for (const auto& [w, h] : {std::pair{1920.0f, 1080.0f}, std::pair{3412.0f, 960.0f}}) {
+                    CHECK(hover(m.progressKey, w, h) && st.detailRect.bottom <= h && st.detailRect.left >= 0.0f && st.detailRect.right <= w);
+                    if (st.detailMaxScroll > 0.0f) std::printf("card cut: %s at %.0fx%.0f, %.0f left\n", m.progressKey.c_str(), w, h, st.detailMaxScroll);
+                    CHECK(st.detailMaxScroll == 0.0f);
+                }
+            }
+            CHECK(guides > 50);
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f) && tall() > 400.0f);  // a long bank guide
+            CHECK(hover("mg:1090136", 1920.0f, 1080.0f));
+            saveShot(d2dCtx.Get(), rt.Get(), "fiche-longue");
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f));
+            // Under the pointer: on the other side. A short text keeps the card as it was
+            const auto was = st.detailRect;
+            st.mouseX = (was.left + was.right) * 0.5f;
+            st.mouseY = was.top + 200.0f;
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f) && st.detailRect.right < was.left && st.detailRect.left > 0.0f);
+            st.mouseX = st.mouseY = 1.0f;
+            std::string brief;
+            for (const auto& m : st.data.mapgenie.markers) if (brief.empty() && m.displayDescription().size() < 60) brief = m.progressKey;
+            CHECK(hover(brief, 1920.0f, 1080.0f) && tall() == 310.0f);
+            // A small window: what is left is scrolled in the menu, no further than the end
+            st.menuOpen = true;
+            st.pinnedMarker = st.data.refOf("mg:1090136");
+            ui.render(d2dCtx.Get(), st, icons, tel, 1024.0f, 576.0f);
+            CHECK(st.detailMaxScroll > 100.0f && st.detailRect.bottom <= 576.0f);
+            for (int i = 0; i < 200; ++i) input.onMouseWheel(st, st.detailRect.left + 40.0f, st.detailRect.top + 120.0f, -120);
+            CHECK(st.detailScroll == st.detailMaxScroll);
+            st.data.applyMarkerLanguage(assetsDir / "data", st.cfg.uiLanguage);
+            st.pinnedMarker = pinnedBefore;
+            st.hoveredMarker = hoveredBefore;
+            st.menuOpen = menuBefore;
+            st.cfg.showDetailOnHover = hoverBefore;
+            st.mouseX = mxBefore;
+            st.mouseY = myBefore;
+            st.detailScroll = 0.0f;
+            draw();
+        }
+        {
             // The card: pictures, place and note of the player's own (marker_edits.h)
             using namespace lmap;
             const auto baseBefore = st.baseDir;

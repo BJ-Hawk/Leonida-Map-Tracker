@@ -333,6 +333,7 @@ struct OverlayAppState {
         return padCat < static_cast<int>(ds.categories.size()) ? &ds.categories[padCat] : nullptr;
     }
     float detailScroll = 0.0f;
+    float detailMaxScroll = 0.0f;  // what of the card's text does not fit, once drawn
 
     // Sections of the settings: look, map, keys, game sync, advanced
     static constexpr int kSettingSections = 5;

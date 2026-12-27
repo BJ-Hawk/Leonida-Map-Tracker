@@ -8,6 +8,7 @@ Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaN
 - **Une seule carte, plus de source à choisir** : les boutons « Gamersky / MapGenie / Fusionnées » et la touche `Tab` disparaissent du menu, sauf en chinois. `Tab` peut servir à une autre action. En chinois, rien ne change.
 - **Ce que vous avez fait avec Gamersky passe chez MapGenie**, au premier lancement et dans toutes les langues sauf le chinois : objets trouvés, notes, places, photos, filtres et préréglages. Les fichiers d'avant sont copiés dans `backups\before-1.47-<date>`. Rien n'est effacé : ce qui n'a pas d'équivalent est gardé tel quel. Si vous n'utilisiez que MapGenie, vos filtres ne changent pas.
 - **Guides sous les fiches MapGenie** : banques, bijouteries, prêteurs, laboratoires, opérations des gangs, garages… 195 fiches montrent aussi la marche à suivre de Gamersky, en français et en anglais.
+- **Fiches lisibles en entier** : la fiche d'un marqueur grandit avec son texte, puis s'élargit. Au survol, la fin des longs guides était coupée, sans moyen de la lire. Si elle recouvre le marqueur visé, elle passe de l'autre côté de l'écran.
 - **Textes de Gamersky** : des remarques déplacées sur le physique ou la couleur de peau, venues du site d'origine, sont retirées des fiches en français et en anglais.
 
 ## 1.46 — 27 décembre 2026
