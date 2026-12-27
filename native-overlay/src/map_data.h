@@ -4,6 +4,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "config.h"
 #include "marker_edits.h"
@@ -66,6 +67,7 @@ struct Marker {
     std::string desc;
     std::wstring wdesc;
     std::wstring wdescLocal;
+    bool hideData = false;  // wdescLocal stands even when empty: the data's text is in another language
     double tx = 0.0;       // normalized [0,1] in z=8 tile (127,127)
     double ty = 0.0;
     double wx = 0.0;       // calibrated game world coords
@@ -83,7 +85,7 @@ struct Marker {
 
     const std::wstring& displayTitle() const { return wtitleLocal.empty() ? wtitle : wtitleLocal; }
     const std::wstring& displayDescription() const { return !wnoteOwn.empty() ? wnoteOwn : guideText(); }
-    const std::wstring& guideText() const { return wdescLocal.empty() ? wdesc : wdescLocal; }
+    const std::wstring& guideText() const { return wdescLocal.empty() && !hideData ? wdesc : wdescLocal; }
 };
 
 struct Dataset {
@@ -203,9 +205,12 @@ public:
     bool removePreset(int idx);
     bool presetShown(int idx) const;  // the current filters are exactly this preset
     // Texts of the markers in another language, from dataDir/markers.<code>.json: MapGenie's, and
-    // Gamersky's under "gamersky" when the file has them.
+    // Gamersky's under "gamersky" when the file has them, else those of the same object at MapGenie, else English.
     // Clears the previous language first; false when the file is missing or unreadable.
     bool applyMarkerLanguage(const std::filesystem::path& dataDir, const std::string& code);
+    // data/gamersky_links.txt, "<Gamersky id> <MapGenie id>" per line: the same object in both sources. How many were read.
+    int loadGamerskyLinks(const std::filesystem::path& path);
+    std::vector<std::pair<int, int>> gamerskyLinks;  // index in gamersky.markers -> index in mapgenie.markers
     bool toggleCollected(const MarkerRef& ref);
     // Something to tell the player about progress.json, once
     enum class ProgressNotice { None, Recovered, Restored, Lost, NotSaved };

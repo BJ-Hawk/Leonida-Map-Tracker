@@ -2,6 +2,11 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
+## 1.46 — à venir
+
+- **Source Gamersky : les fiches des marqueurs ne sont plus en chinois.** 3 856 des 4 652 marqueurs décrivent un objet que MapGenie a aussi : ils montrent maintenant sa fiche, dans la langue du mod. Les textes propres à Gamersky (événements aléatoires, easter eggs, guides de braquage, opérations des gangs, lieux réels…) sont traduits en anglais et en français ; les autres langues montrent la fiche MapGenie, sinon l'anglais. En chinois, rien ne change.
+- **Fiches en anglais : plus de `**` ni de `||` autour des mots.** Ces marques de mise en forme de MapGenie s'affichaient telles quelles.
+
 ## 1.45 — 27 décembre 2026
 
 - **Source Gamersky : les groupes et catégories ne sont plus en chinois** (#32). Les 11 groupes et 109 catégories sont traduits en anglais, français, espagnol, italien, polonais, portugais du Brésil et russe, avec les mêmes noms que pour MapGenie quand ils existent ; l'allemand les avait déjà. Les titres et descriptions des marqueurs Gamersky restent en chinois.

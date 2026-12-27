@@ -2392,6 +2392,30 @@ int main(int argc, char** argv) {
             };
             for (const auto& g : st.data.gamersky.groups) CHECK(readable(g.displayName()));
             for (const auto& c : st.data.gamersky.categories) CHECK(readable(c.displayName()));
+            // Nor any Chinese on a card
+            for (const auto& m : st.data.gamersky.markers) {
+                const auto foreign = [](wchar_t c) { return (c >= 0x2E80 && c < 0xA000) || (c >= 0xFF00 && c < 0xFFF0); };
+                const std::wstring& guide = m.guideText();
+                CHECK(readable(m.displayTitle()) && std::none_of(guide.begin(), guide.end(), foreign));
+            }
+        }
+        {
+            // The same object in both sources: MapGenie's text in the language, and back to Chinese
+            CHECK(st.data.gamerskyLinks.size() > 3500);
+            const auto [from, to] = st.data.gamerskyLinks.front();
+            const auto& gs = st.data.gamersky.markers[static_cast<size_t>(from)];
+            const auto& same = st.data.mapgenie.markers[static_cast<size_t>(to)];
+            for (const char* code : {"en", "fr", "ja"}) {  // ja: no file, English
+                st.data.applyMarkerLanguage(dataDir, code);
+                CHECK(gs.displayTitle() == same.displayTitle());
+            }
+            for (const auto* ds : {&st.data.gamersky, &st.data.mapgenie}) {
+                for (const auto& m : ds->markers) {
+                    CHECK(m.guideText().find(L"**") == std::wstring::npos && m.guideText().find(L"||") == std::wstring::npos);
+                }
+            }
+            CHECK(!st.data.applyMarkerLanguage(dataDir, "zh"));
+            for (const auto& m : st.data.gamersky.markers) CHECK(m.displayTitle() == m.wtitle && m.guideText() == m.wdesc);
         }
         // Gamersky's texts come from their own part of the file: an id of both sources is never mixed up
         {
