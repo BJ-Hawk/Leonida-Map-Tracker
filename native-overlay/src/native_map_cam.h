@@ -233,6 +233,10 @@ public:
     double gameFrameSec() const { return m_syncBuf.estGameFrameSec(); }
     int gameFrameSamples() const { return m_syncBuf.frameSamples(); }
 
+    // Research: copies the first `bytes` bytes of the map camera and map manager objects seen by the
+    // last poll (read-only, fault-safe). False when the map is not open.
+    bool readObjects(void* camOut, void* mgrOut, size_t bytes) const;
+
     uintptr_t base() const { return m_base; }
     bool verified() const { return m_verified; }  // the build was checked: its memory can be read
 
@@ -241,7 +245,11 @@ public:
 
 private:
     uintptr_t m_base = 0;
+    size_t m_imageSize = 0;
     bool m_verified = false;
+    bool m_loggedFirstOpen = false;
+    uint64_t m_lastCam = 0;
+    uint64_t m_lastMgr = 0;
     float m_cursorX = 0.0f;
     float m_cursorY = 0.0f;
     CameraSyncBuffer m_syncBuf;

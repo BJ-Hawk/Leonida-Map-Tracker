@@ -188,11 +188,12 @@ int main(int argc, char** argv) {
             progressKeys.emplace(id, marker.progressKey);
         }
     }
-    const auto writeSettings = [&](bool showMap, const char* mode, int nearest) {
+    const auto writeSettings = [&](bool showMap, const char* mode, int nearest, bool overlay = false) {
         std::ofstream(base / "LeonidaNativeMap.ini") << "[overlay]\nui_language=en\nsetup_done=1\nupdate_check=0\n"
             "playstation_hid=0\nshow_nearby_hud=0\noverlay_enabled=" << int(showMap) <<
             "\noffset_wx=1.17\noffset_wy=6.16\nsource=mapgenie\nminimap_mode=" << mode << "\nminimap_blips=" << nearest <<
-            "\nminimap_blip_range=300\nminimap_icon_scale=0.73\nicon_set=game\n";
+            "\nminimap_blip_range=300\nminimap_icon_scale=0.73\nicon_set=game\n"
+            << (overlay ? "" : "pause_map_renderer=game\n");
     };
     writeSettings(true, "mod", 0);
     lmap::SharedBridge modBridge;
@@ -213,7 +214,7 @@ int main(int argc, char** argv) {
     CHECK(world == PinPool::World && blips.size() > 40);
     {
         std::lock_guard lock(modBridge.liveMapMtx);
-        CHECK(modBridge.mapGenieDesigns == 81 && modBridge.categoryIcons.size() == 96);
+        CHECK(modBridge.mapGenieDesigns == 93 && modBridge.categoryIcons.size() == 96);
         CHECK(!modBridge.liveView.visible && modBridge.liveView.dx == 1.17 && modBridge.liveView.dy == 6.16);
         CHECK(!modBridge.liveView.showCollected && modBridge.liveView.fade == 0);
         CHECK(modBridge.liveView.scale == 0.73f);
@@ -301,8 +302,7 @@ int main(int argc, char** argv) {
                                 bool overlay = false) {
         const bool mod = std::string(mode) == "mod";
         const double range = mod && showMap ? 350. : 300.;
-        writeSettings(showMap, mode, nearest);
-        if (overlay) std::ofstream(base / "LeonidaNativeMap.ini", std::ios::app) << "pause_map_renderer=overlay\n";
+        writeSettings(showMap, mode, nearest, overlay);  // omitting the key must select Overlay
         auto radar = std::make_unique<lmap::SharedBridge>();
         radar->liveTracker = &testTracker;
         radar->liveSupported = true;
@@ -405,9 +405,10 @@ int main(int argc, char** argv) {
         if (!failures) std::puts("[PASS] Overlay and hidden Game maps send only nearby minimap targets. Empty range and Off send zero");
     }
     if (failures == 0) std::puts("[PASS] Hidden overlay retains configured nearest Mod icons through pause, normal Mod, Game and Off selections preserved");
-    if (cluster) {
-        // Fresh Combined fixture in the test's temporary directory. No reader
-        // settings or progress files are needed to reproduce the five-pin case.
+    // Start with an older Merged setting. In English 1.47 migrates it to
+    // MapGenie. Chinese keeps all three source choices.
+    const auto checkSource = [&](const char* language, const char* setting, lmap::MapSource source,
+                                 size_t markers, size_t designs) {
         auto data = std::make_unique<lmap::MapDataStore>();
         CHECK(data->loadAll(base));
         data->mapgenie.setAllCategories(true);
@@ -417,9 +418,9 @@ int main(int argc, char** argv) {
         player.wx = cluster->baseX;
         player.wy = cluster->baseY;
         std::vector<lmap::MapDataStore::NearbyMarker> full, nearest;
-        data->worldBlips(lmap::MapSource::Both, player.wx, player.wy, full, true);
-        data->nearestUncollected(lmap::MapSource::Both, player.wx, player.wy, 300., 5, nearest);
-        CHECK(full.size() == 9014 && nearest.size() == 5);
+        data->worldBlips(source, player.wx, player.wy, full, true);
+        data->nearestUncollected(source, player.wx, player.wy, 300., 5, nearest);
+        CHECK(full.size() == markers && nearest.size() == 5);
         enum class Scenario { Overlay, Game, Empty };
         for (const auto scenario : {Scenario::Overlay, Scenario::Game, Scenario::Empty}) {
             const bool game = scenario != Scenario::Overlay;
@@ -430,8 +431,8 @@ int main(int argc, char** argv) {
                 full.clear();
             }
             std::ofstream(base / "LeonidaNativeMap.ini")
-                << "[overlay]\nui_language=en\nsetup_done=1\nupdate_check=0\nplaystation_hid=0\n"
-                   "source=both\noverlay_enabled=1\nhide_collected=0\nminimap_mode=game\nminimap_blips=5\n"
+                << "[overlay]\nui_language=" << language << "\nsetup_done=1\nupdate_check=0\nplaystation_hid=0\n"
+                   "source=" << setting << "\noverlay_enabled=1\nhide_collected=0\nminimap_mode=game\nminimap_blips=5\n"
                    "minimap_blip_range=300\npause_map_renderer=" << (game ? "game" : "overlay") << '\n';
             auto queue = std::make_unique<lmap::SharedBridge>();
             queue->liveTracker = &testTracker;
@@ -449,20 +450,29 @@ int main(int argc, char** argv) {
                 return queue->takeMinimapTargets(version, targets, &list) && list != PinPool::Legacy;
             });
             testWindow->stop();
-            CHECK(queue->categoryIcons.size() == 96);
+            CHECK(queue->mapGenieDesigns == 93 && queue->categoryIcons.size() == 96);
+            CHECK(testWindow->config().source == source);
             CHECK(list == (game ? PinPool::World : PinPool::Radar));
             const auto& wanted = game ? full : nearest;
             CHECK(targets.size() == wanted.size());
+            std::set<std::string> icons;
             for (size_t i = 0; i < std::min(targets.size(), wanted.size()); ++i) {
                 CHECK(targets[i].live);
+                icons.insert(targets[i].iconName);
                 CHECK(targets[i].markerId == std::hash<std::string>{}(wanted[i].progressKey));
             }
+            if (scenario == Scenario::Game) CHECK(icons.size() == designs);
             const auto budget = queue->liveBudget(list, {3300, 730}, 0);
             CHECK(queue->worldAllowance.load() == 2020);
             CHECK(budget.fit(targets, 0, false) == std::min<size_t>(wanted.size(), 2020));
-            if (!failures) std::printf("[PASS] Combined 9014, 96 designs, %s sends %zu eligible targets\n",
-                                      game ? "Game" : "Overlay", targets.size());
+            if (!failures) std::printf("[PASS] %s source=%s, %s sends %zu eligible targets with %zu designs\n",
+                                      language, setting, game ? "Game" : "Overlay", targets.size(), icons.size());
         }
+    };
+    if (cluster) {
+        checkSource("en", "both", lmap::MapSource::MapGenie, 5007, 93);
+        checkSource("zh", "gamersky", lmap::MapSource::Gamersky, 4652, 76);
+        checkSource("zh", "both", lmap::MapSource::Both, 9659, 96);
     }
     DestroyWindow(g_game);
     std::error_code ec;

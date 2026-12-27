@@ -173,6 +173,7 @@ struct SharedBridge {
         double wy = 0.0;
         uint32_t style = 0;   // style hash, 0: the default style
         uint32_t sprite = 0;  // sprite hash, 0: the style's own icon
+        int rule = -1;        // index of the icon rule, for the log
         uint32_t label = 0;   // text key of the game's card, 0: none
         std::string name;     // the marker's own name for that card, in place of the key's text (blip_text.h); empty: the key's
         float radius = 0.0f;  // anti-spoiler: wx, wy are the centre of a search circle of this many metres; 0: none

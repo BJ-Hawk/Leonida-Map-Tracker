@@ -239,9 +239,14 @@ public:
     // False (out inactive) when the minimap is not drawn: pause map open, no radar viewport, player off it
     bool poll(double playerWx, double playerWy, double playerWz, MinimapSnapshot& out);
 
+    // Research (cursor_probe=3): the radar's viewport context last chosen, bytes [0, size), fault-safe
+    bool dumpViewport(void* out, size_t size) const;
+
 private:
+    uint64_t m_lastVpCtx = 0;
     uintptr_t m_base = 0;
     bool m_verified = false;
+    bool m_logged = false;
 };
 
 }  // namespace lmap

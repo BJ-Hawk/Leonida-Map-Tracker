@@ -217,9 +217,9 @@ bool Config::load(const std::filesystem::path& iniPath) {
         } else if (k == "overlay_enabled") {
             overlayEnabled = parseBool(v, true);
         } else if (k == "pause_map_renderer") {
-            nativeMapPins = toLower(v) != "overlay";
+            nativeMapPins = toLower(v) == "game";
         } else if (k == "pause_map_overflow") {
-            overlayOverflow = toLower(v) == "overlay";
+            overlayOverflow = toLower(v) != "hide";
         } else if (k == "show_detail_on_hover") {
             showDetailOnHover = parseBool(v, true);
         } else if (k == "hide_collected") {
@@ -293,8 +293,14 @@ bool Config::load(const std::filesystem::path& iniPath) {
             minimapBlipRange = std::clamp(std::atoi(v.c_str()), 20, 5000);
         } else if (k == "minimap_blip_style") {
             if (!v.empty()) minimapBlipStyle = v;
+        } else if (k == "cursor_probe") {
+            cursorProbe = std::clamp(std::atoi(v.c_str()), 0, kCursorProbeMax);
         } else if (k == "overlay_copy") {
             overlayCopy = parseBool(v, false) ? 1 : 0;
+        } else if (k == "stat_probe") {
+            statProbe = parseBool(v, false);
+        } else if (k == "minimap_blip_catalog") {
+            minimapBlipCatalog = parseBool(v, false);
         } else if (k == "game_sync") {
             gameSync = parseBool(v, true);
         } else if (k == "tracker_x") {
@@ -469,7 +475,10 @@ bool Config::save(const std::filesystem::path& iniPath) const {
     f << "minimap_blips=" << minimapBlips << "\n";
     f << "minimap_blip_range=" << minimapBlipRange << "\n";
     f << "minimap_blip_style=" << minimapBlipStyle << "\n";
+    if (minimapBlipCatalog) f << "minimap_blip_catalog=1\n";
     if (overlayCopy >= 0) f << "overlay_copy=" << overlayCopy << "\n";
+    if (statProbe) f << "stat_probe=1\n";
+    if (cursorProbe) f << "cursor_probe=" << cursorProbe << "\n";
     f << "tracker_x=" << trackerX << "\n";
     f << "tracker_y=" << trackerY << "\n";
     f << "icon_scale=" << iconScale << "\n";

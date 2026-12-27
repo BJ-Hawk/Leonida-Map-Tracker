@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include "game_build.h"
 #include "pin_art.h"
@@ -24,6 +25,9 @@ struct MapPinView {
     int atlas = -1;
     bool useOverlayAlpha = false;
     bool pauseMap = false;  // the map can be open with the full marker layer off
+    // The same world plane used by NativeMapSnapshot::projectWorldToDip.
+    // No plane on the radar, where each handle keeps its original altitude.
+    std::optional<float> mapZ{};
     bool operator==(const MapPinView&) const = default;
 };
 
@@ -133,30 +137,43 @@ struct LiveMapPin {
     std::shared_ptr<const PinArt> art;
     Bits original = 0, current = 0;
     Bits registeredXY = 0;
+    float registeredZ = 0;
+    LONG sourceZ = 0, cachedZ = 0;
     float requested = 1;
 
-    static LiveMapPin pending(uint32_t ourStyle, double wx, double wy, float iconScale) {
+    static LiveMapPin pending(uint32_t ourStyle, double wx, double wy, float iconScale, float z) {
         LiveMapPin pin;
         pin.style = ourStyle;
         pin.baseX = wx;
         pin.baseY = wy;
         pin.requested = iconScale;
+        pin.registeredZ = z;
         return pin;
     }
 
+    static LONG heightBits(const uint8_t* xyz) {
+        return *reinterpret_cast<const volatile LONG*>(xyz + 8);
+    }
+
+    static bool validScales(Bits scales) {
+        const auto s = std::bit_cast<Pair>(scales);
+        return s.a > 0 && s.a <= 8 && s.b > 0 && s.b <= 8;
+    }
+
     // Only the custom style returned by this plugin for this ADD is eligible.
-    // Check both the fixed location and the map's cached XY against ADD.
+    // Check both the fixed location and the map's cached XYZ against ADD.
     bool bind(const LiveMapPool& pool, int handle, uint32_t ourStyle, float x, float y,
-              double wx, double wy, float iconScale) {
+              double wx, double wy, float iconScale, float z) {
         __try {
             auto* p = pool.owned(handle, ourStyle);
             if (!p || load(p + 0xD0) != bits(x, y) || !std::isfinite(wx) || !std::isfinite(wy) ||
                 !(iconScale >= 0.5f && iconScale <= 2.0f)) return false;
             auto* source = pool.fixedXY(p);
-            if (!source || load(source) != bits(x, y)) return false;
+            const auto height = std::bit_cast<LONG>(z);
+            if (!source || load(source) != bits(x, y) || !std::isfinite(z) ||
+                heightBits(source) != height || heightBits(p + 0xD0) != height) return false;
             const auto scales = load(p + 0xE8);
-            const auto s = std::bit_cast<Pair>(scales);
-            if (!(s.a > 0 && s.a <= 8 && s.b > 0 && s.b <= 8)) return false;
+            if (!validScales(scales)) return false;
             baseX = wx;
             baseY = wy;
             slot = reinterpret_cast<uintptr_t>(p);
@@ -165,6 +182,8 @@ struct LiveMapPin {
             imageKey = originalKey = *reinterpret_cast<const uint32_t*>(p + 0x100);
             original = current = scales;
             registeredXY = bits(x, y);
+            registeredZ = z;
+            sourceZ = cachedZ = height;
             requested = iconScale;
             style = ourStyle;
             return true;
@@ -192,7 +211,8 @@ struct LiveMapPin {
     }
 
     bool sameLocation(const LiveMapPool& pool, uint8_t* p, float x, float y) const {
-        return sourceXY && pool.fixedXY(p) == sourceXY && load(sourceXY) == bits(x, y);
+        return sourceXY && pool.fixedXY(p) == sourceXY && load(sourceXY) == bits(x, y) &&
+               heightBits(sourceXY) == sourceZ;
     }
 
     static bool validReplacement(const PausePin& pin, const PinArt* art, const MapPinView& view) {
@@ -201,7 +221,8 @@ struct LiveMapPin {
     }
 
     bool validView(const MapPinView& view) const {
-        return style && std::isfinite(view.dx) && std::isfinite(view.dy) &&
+        return style && (!view.mapZ || (view.pauseMap && std::isfinite(*view.mapZ))) &&
+               std::isfinite(view.dx) && std::isfinite(view.dy) &&
                std::abs(view.dx) <= 500 && std::abs(view.dy) <= 500 && view.scale > 0 && view.scale <= 4;
     }
 
@@ -320,8 +341,28 @@ struct LiveMapPin {
         return true;
     }
 
+    // A coordinate pin is created at the player's altitude for the radar. On
+    // the tilted map that puts distant icons in the air. Change just Z in both
+    // copies, never W. Remember each successful write if a refresh interrupts us.
+    bool moveHeight(const LiveMapPool& pool, int handle, uint8_t* p, float x, float y, LONG height) {
+        const auto cached = heightBits(p + 0xD0);
+        // movePin also validates the fixed XYZ before any XY or artwork change.
+        if (height == sourceZ && height == cachedZ) return cached == height;
+        if ((cached != cachedZ && cached != sourceZ) || !knownXY(load(p + 0xD0), x, y) ||
+            pool.owned(handle, style) != p || !sameLocation(pool, p, x, y)) return false;
+        auto* fixed = reinterpret_cast<volatile LONG*>(sourceXY + 8);
+        if (InterlockedCompareExchange(fixed, height, sourceZ) != sourceZ) return false;
+        sourceZ = height;
+        if (pool.owned(handle, style) != p || !sameLocation(pool, p, x, y)) return false;
+        auto* display = reinterpret_cast<volatile LONG*>(p + 0xD8);
+        const auto before = InterlockedCompareExchange(display, height, cached);
+        if (before != cached && before != height) return false;
+        cachedZ = height;
+        return true;
+    }
+
     // The game refreshes +D0 from the fixed location even in pause. Move
-    // the source first, preserving Z/W, then catch the cache up if needed.
+    // the source first, then catch the cache up if needed.
     bool movePin(const LiveMapPool& pool, int handle, uint8_t* p, float& x, float& y, float nx, float ny) {
         const auto cached = load(p + 0xD0);
         const auto xy = bits(nx, ny);
@@ -337,11 +378,12 @@ struct LiveMapPin {
         return replace(p + 0xD0, cached, xy) || load(p + 0xD0) == xy;
     }
 
-    bool applyDisplay(const LiveMapPool& pool, int handle, float& x, float& y, float nx, float ny,
+    bool applyDisplay(const LiveMapPool& pool, int handle, float& x, float& y, float nx, float ny, float nz,
                       const Display& next) {
         __try {
             auto* p = checkedSlot(pool, handle);
             if (!p) return false;
+            if (!moveHeight(pool, handle, p, x, y, std::bit_cast<LONG>(nz))) return false;
             if (!movePin(pool, handle, p, x, y, nx, ny)) return false;
             const auto xy = bits(nx, ny);
             if (!updatePicture(pool, handle, p, xy, next)) return false;
@@ -375,13 +417,13 @@ struct LiveMapPin {
         if (shown && !validReplacement(*shown, replacement, view)) return false;
         // ADD can return before the entry is published. Only retry the exact
         // original registration, never rebind a previously accepted pin.
-        if (!slot && !bind(pool, handle, style, x, y, baseX, baseY, requested)) return false;
+        if (!slot && !bind(pool, handle, style, x, y, baseX, baseY, requested, registeredZ)) return false;
         Display next;
         if (!prepareDisplay(view, done, nearest, next, replacement)) return false;
         const Pair xy = next.park ? hiddenPosition(handle)
                                   : Pair{static_cast<float>((shown ? shown->x : baseX) + view.dx),
                                          static_cast<float>((shown ? shown->y : baseY) + view.dy)};
-        return applyDisplay(pool, handle, x, y, xy.a, xy.b, next);
+        return applyDisplay(pool, handle, x, y, xy.a, xy.b, view.mapZ.value_or(registeredZ), next);
     }
 };
 #else
@@ -394,7 +436,7 @@ struct LiveMapPin {
     uint32_t style = 0, imageKey = 0, originalKey = 0;
     uintptr_t slot = 0, current = 0;
     std::shared_ptr<const PinArt> art;
-    static LiveMapPin pending(uint32_t, double, double, float) { return {}; }
+    static LiveMapPin pending(uint32_t, double, double, float, float) { return {}; }
     bool update(const LiveMapPool&, int, float&, float&, MapPinView, bool, bool,
                 const PausePin* = nullptr, const PinArt* = nullptr) {
         return false;

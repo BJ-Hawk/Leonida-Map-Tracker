@@ -166,7 +166,10 @@ constexpr uint64_t ID_PLAYER_ID                         = 0xBE0F39BFDF49C015ull;
 constexpr uint64_t ID_DISABLE_PLAYER_FIRING             = 0x2A060376D68F6D60ull;
 // COLLECTABLE::_COLLECTABLE_GET_NUM_FOUND(uint itemHash) -> int, build 1794606036
 constexpr uint64_t ID_COLLECTABLE_GET_NUM_FOUND         = 0xB2C37E9607C2C225ull;
+// Research probe only: other read-only questions about a collectable (all take ids by value)
+constexpr uint64_t ID_COLLECTABLE_GET_NUM_TURNED_IN     = 0x2BB9115365FC0DD5ull;
 constexpr uint64_t ID_COLLECTABLE_GET_CATEGORY          = 0xE5A161098DA2AD0Dull;
+constexpr uint64_t ID_COLLECTABLE_GET_SUBCATEGORY       = 0x99A897B09FAD4B21ull;
 constexpr uint64_t ID_COLLECTABLE_CATEGORY_GET_NUM_FOUND        = 0x2FF01EA5AB9E37DEull;
 constexpr uint64_t ID_COLLECTABLE_CATEGORY_GET_NUM_COLLECTABLES = 0x9D152BCB9D354824ull;
 // STATS::STAT_ID_IS_VALID(sStatId*) -> bool, STATS::STAT_ID_GET_BOOL(sStatId*, out*) -> bool

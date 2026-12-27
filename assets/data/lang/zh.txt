@@ -102,6 +102,7 @@ ui.merged = 双源合并
 ui.minimap_blips_nearest_uncollected = 小地图标记（最近未收集）
 ui.motion_sync_delay = 移动同步延迟 (键 [ / ])
 ui.native_map_marker_overlay = 原生世界地图点位覆盖层
+ui.pause_map_hidden = 超出游戏上限隐藏
 ui.pause_map_markers = 暂停地图标记
 ui.pause_map_markers.game = 游戏
 ui.pause_map_markers.overlay = 覆盖层

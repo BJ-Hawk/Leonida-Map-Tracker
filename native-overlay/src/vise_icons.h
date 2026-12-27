@@ -49,6 +49,8 @@ public:
     static constexpr int kMaxNames = 40;      // of VISE's 64, for the other mods
     static constexpr int kMaxPictures = 200;  // of VISE's 256
     static constexpr size_t kVariantCapacity = 2048;  // VISE 1.0, shared with other mods
+    // At 96 designs, 19 complete passes leave 224 slots for other mods.
+    static constexpr size_t kMaxVariants = kVariantCapacity - 224;
 
     using GetApiFn = int(VISE_CALL*)(void* out, uint32_t size);
     using VariantFn = vise_status_t(VISE_CALL*)(const vise_gameui_map_sprite_v1*, uint32_t*, const void**);
@@ -260,9 +262,10 @@ private:
     void planPicturePasses(int initial) {
         // Fill complete passes. All designs get the plain and checked pictures
         // of every sheet before spending any of the shared pool on fade steps.
+        // Dimmed endpoints take priority over intermediate animation frames.
         constexpr int sheets = IconFamily::sheets;
         const auto add = [&](int offset, int index) {
-            if ((m_passes.size() + 1) * m_designs.size() <= kVariantCapacity)
+            if ((m_passes.size() + 1) * m_designs.size() <= kMaxVariants)
                 m_passes.push_back({(initial + offset) % sheets, index});
         };
         for (int offset = 0; offset < sheets; ++offset) {

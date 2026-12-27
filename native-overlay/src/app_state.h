@@ -19,7 +19,6 @@
 #include "minimap_cam.h"
 #include "native_map_cam.h"
 #include "pad_menu.h"
-#include "pause_map_mask.h"
 #include "pause_pin_selection.h"
 #include "shared_state.h"
 #include "ui_strings.h"
@@ -222,13 +221,6 @@ struct OverlayAppState {
 
     // Live native world map camera snapshot (updated at display refresh rate)
     NativeMapSnapshot nativeMap;
-    PauseMapMask mapMask;
-    bool mapMaskChanged = false;
-    void updatePauseMask(float w, float h, PauseRail rail) {
-        // An empty rail still masks the header, hints and compact filter list.
-        mapMask = PauseMapMask::layout(w, h, rail);
-        mapMaskChanged = true;
-    }
     int autoSyncDelayMs = 40;  // measured delay, never written over the player's own setting
 
     int syncDelayMs() const { return cfg.autoSync ? autoSyncDelayMs : cfg.syncDelayMs; }
@@ -250,6 +242,7 @@ struct OverlayAppState {
     uint64_t gameBlipRevision = 0;
     std::unordered_set<uint64_t> gamePinIds;
     std::unordered_set<uint64_t> overflowPinIds;
+    size_t hiddenByLimit = 0;
     PausePinSelection pauseSelection;
     std::array<std::vector<uint32_t>, 2> pauseIndices;
     MapSource indexedSource{};
@@ -294,6 +287,8 @@ struct OverlayAppState {
     }
     void resolvePauseLayers(bool ready, bool ranked, bool pending) {
         const bool previous = usePauseIndex;
+        // Count only in-view pins beyond the actual allowance. Waiting pins are drawn while paused.
+        hiddenByLimit = ready && !cfg.overlayOverflow && !drawMissingPins ? pauseSelection.overflowCount() : 0;
         waitingPins = ready && pauseSelection.waitingCount() != 0;
         usePauseIndex = ready && !pending && pauseIndexReady();
         if (!usePauseIndex && ready && cfg.overlayOverflow && pauseSelection.overflowCount()) {
@@ -307,10 +302,9 @@ struct OverlayAppState {
     bool nativeOnly() const {
         return nativePauseMap() && !drawMissingPins && !waitingPins && !overflowCount();
     }
-    // The title anchors a coordinate blip below its picture. At 1x the
-    // centre is 21 units above the projected point on a 1234-high map.
-    // Apply this in screen space only, to both icons and their hit targets.
-    float pausePinLift() const { return liveWorld ? viewH * MapPinView::anchorLift : 0.f; }
+    // Game mode aligns overflow icons and hit targets with the game's blip pictures.
+    // Overlay mode centres pins directly on the projected map coordinates.
+    float pausePinLift() const { return nativePauseMap() ? viewH * MapPinView::anchorLift : 0.f; }
     bool projectPausePin(double wx, double wy, float& sx, float& sy) const {
         if (!nativeMap.projectWorldToDip(wx, wy, viewW, viewH, sx, sy)) return false;
         sy -= pausePinLift();
@@ -474,6 +468,7 @@ struct OverlayAppState {
         return padCat < static_cast<int>(ds.categories.size()) ? &ds.categories[padCat] : nullptr;
     }
     float detailScroll = 0.0f;
+    float detailMaxScroll = 0.0f;  // what of the card's text does not fit, once drawn
 
     // Sections of the settings: look, map, keys, game sync, advanced
     static constexpr int kSettingSections = 5;
@@ -593,7 +588,7 @@ struct OverlayAppState {
     // Whether the mod has something to show in its window. Over the map with the markers hidden (O), only the
     // banner: without it the window goes, a see-through one over the game still has a cost (#30)
     bool windowWanted() const {
-        const bool onMap = nativeMap.active && (cfg.overlayEnabled || cfg.showMapBanner);
+        const bool onMap = nativeMap.active && (cfg.overlayEnabled || cfg.showMapBanner || cfg.cursorProbe > 0);
         return onMap || menuOpen || minimapSnap.active || cfg.showNearbyHud || toastTimer > 0.0 || padMenuOpen;
     }
     bool hidingCollected() const { return cfg.hideCollected || focusActive(); }
@@ -750,6 +745,28 @@ struct OverlayAppState {
         return codes.front();
     }
 
+    // The search tab's five quick tags: Gamersky's (its data is in Chinese) or MapGenie's
+    bool gamerskyTags() const {
+        return cfg.source == MapSource::Gamersky || (cfg.source == MapSource::Both && cfg.isChinese());
+    }
+    const wchar_t* quickTagLabel(int i) const {
+        return texts.text((std::string(gamerskyTags() ? "search.tag.zh." : "search.tag.en.") + std::to_string(i)).c_str());
+    }
+    // What a tag searches: the data's own word, or outside Chinese the name shown of Gamersky's category or group
+    std::wstring quickTagTerm(int i) const {
+        static constexpr const wchar_t* kMapGenie[5] = {L"Card", L"Mural", L"Stunt", L"Safehouse", L"ATM"};
+        static constexpr const wchar_t* kGamersky[5] = {L"收藏卡", L"火烈鸟", L"改款武器", L"藏身处", L"出众载具"};
+        if (!gamerskyTags()) return kMapGenie[i];
+        if (cfg.isChinese()) return kGamersky[i];
+        for (const auto& c : data.gamersky.categories) {
+            if (c.wname.find(kGamersky[i]) != std::wstring::npos) return c.displayName();
+        }
+        for (const auto& g : data.gamersky.groups) {
+            if (g.wname == kGamersky[i]) return g.displayName();
+        }
+        return quickTagLabel(i);
+    }
+
     void setLanguage(const std::string& code) {
         cfg.uiLanguage = code;
         texts.load(langDir(), code);
@@ -842,6 +859,7 @@ struct OverlayAppState {
                 for (int id : sections[s]) {
                     if (!liveWorld && id == SET_PAUSE_MAP_RENDERER) continue;
                     if (id == SET_PAUSE_MAP_OVERFLOW && !nativePauseMap()) continue;
+                    if (id == SET_KEY_0 + static_cast<int>(KeyAction::Source) && !cfg.sourceChoice()) continue;
                     MenuListRow r;
                     r.kind = MenuListRow::Kind::SettingItem;
                     r.settingId = id;

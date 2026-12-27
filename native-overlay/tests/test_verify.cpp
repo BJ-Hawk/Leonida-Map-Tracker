@@ -14,6 +14,7 @@
 #include <set>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include <algorithm>
 #include <memory>
@@ -277,13 +278,13 @@ static int checkHiddenHover(lmap::OverlayAppState& st, const lmap::PlayerTelemet
 static int verifyCategoryCatalog(const std::filesystem::path& assetsDir) {
     auto source = std::make_unique<lmap::MapDataStore>();
     CHECK(source->loadAll(assetsDir));
-    CHECK(source->mapgenie.categories.size() == 150);
+    CHECK(source->mapgenie.categories.size() == 164);
     std::unordered_set<std::string> designs;
     for (const auto& cat : source->mapgenie.categories) {
         CHECK(!cat.nativeIcon.empty());
         designs.insert(cat.nativeIcon);
     }
-    CHECK(designs.size() == 81);
+    CHECK(designs.size() == 93);
     for (const auto& cat : source->gamersky.categories) {
         CHECK(!cat.nativeIcon.empty());
         designs.insert(cat.nativeIcon);
@@ -296,7 +297,7 @@ static int verifyCategoryCatalog(const std::filesystem::path& assetsDir) {
     source->mapgenie.setAllCategories(true);
     source->gamersky.setAllCategories(true);
     const auto all = lmap::loadCategoryIcons(assetsDir, *source, 4, .92f, allCount);
-    CHECK(emptyCount == 81 && allCount == 81 && empty.size() == 96 && all.size() == 96);
+    CHECK(emptyCount == 93 && allCount == 93 && empty.size() == 96 && all.size() == 96);
     for (size_t i = 0; i < all.size(); ++i) {
         CHECK(empty[i].first == all[i].first && designs.erase(all[i].first) == 1);
         for (int a = 0; a < lmap::IconFamily::sheets; ++a) {
@@ -306,7 +307,7 @@ static int verifyCategoryCatalog(const std::filesystem::path& assetsDir) {
         }
     }
     CHECK(designs.empty());
-    std::puts("[PASS] 150 MapGenie categories share 81 designs, identical artwork with zero or all selected across six sets");
+    std::puts("[PASS] 164 MapGenie categories share 93 designs, identical artwork with zero or all selected across six sets");
     return 0;
 }
 
@@ -458,6 +459,8 @@ int main(int argc, char** argv) {
             const auto view = std::make_unique<lmap::OverlayAppState>();
             lmap::Marker m;
             view->liveWorld = true;
+            CHECK(!view->nativePauseMap() && !view->underGameBlip(m));
+            view->cfg.nativeMapPins = true;
             CHECK(view->underGameBlip(m));
             m.collectedCached = true;
             CHECK(view->underGameBlip(m));
@@ -471,6 +474,7 @@ int main(int argc, char** argv) {
             auto view = std::make_unique<lmap::OverlayAppState>();
             auto layer = std::make_unique<lmap::UiRenderer>();
             view->liveWorld = true;
+            view->cfg.nativeMapPins = true;
             view->nativeMap.active = true;
             auto& m = view->nativeMap.fullComposite;
             m.c[0][0] = m.c[1][1] = m.c[3][3] = 1.f;
@@ -497,14 +501,16 @@ int main(int argc, char** argv) {
             CHECK(std::abs(nativeY - (270.f - 1080.f * .017f)) < .01f);
             view->cfg.nativeMapPins = false;
             float sx = 0, sy = 0;
-            CHECK(view->projectPausePin(480, 270, sx, sy) && sx == 480 && sy == nativeY);
+            CHECK(view->projectPausePin(480, 270, sx, sy) && sx == 480 && sy == 270);
             view->viewW = 2194;
             view->viewH = 1234;
+            CHECK(view->projectPausePin(480, 270, sx, sy) && sy == 1234.f / 4);
+            view->cfg.nativeMapPins = true;
             CHECK(view->projectPausePin(480, 270, sx, sy) && std::abs(1234.f / 4 - sy - 21.f) < .1f);
             view->liveWorld = false;
             CHECK(view->projectPausePin(480, 270, sx, sy) && sy == 1234.f / 4);
             view->liveWorld = view->cfg.nativeMapPins = true;
-            std::puts("[PASS] Pause pin centre matches the game at 175% DPI and stays on its hit target");
+            std::puts("[PASS] Overlay keeps the original position and Game follows native icons at 175% DPI");
             // A survey can move a marker while the pause camera stays still.
             lmap::MarkerEdits edits;
             auto& moved = edits.edit(pin.progressKey);
@@ -642,6 +648,19 @@ int main(int argc, char** argv) {
     lmap::Config cfg;
     cfg.parseKeys();
     {
+        CHECK(!cfg.nativeMapPins && cfg.overlayOverflow);
+        for (const char* ini : {"overlay_enabled=1\n", "pause_map_renderer=unknown\npause_map_overflow=unknown\n"}) {
+            { std::ofstream f(tmpIni); f << ini; }
+            lmap::Config old;
+            CHECK(old.load(tmpIni) && !old.nativeMapPins && old.overlayOverflow);
+        }
+        { std::ofstream f(tmpIni); f << "pause_map_renderer=Game\npause_map_overflow=Hide\nminimap_blip_catalog=1\n"; }
+        lmap::Config saved, restored;
+        CHECK(saved.load(tmpIni) && saved.nativeMapPins && !saved.overlayOverflow && saved.minimapBlipCatalog);
+        CHECK(saved.save(tmpIni) && restored.load(tmpIni));
+        CHECK(restored.nativeMapPins && !restored.overlayOverflow && restored.minimapBlipCatalog);
+    }
+    {
         // The copied picture: asked in the .ini, refused there, or left to the mod, which takes it with ReShade (#21)
         using lmap::copyWanted;
         CHECK(!copyWanted(-1, false) && copyWanted(-1, true) && !copyWanted(0, true) && copyWanted(1, false) && copyWanted(1, true));
@@ -700,6 +719,37 @@ int main(int argc, char** argv) {
             CHECK(old.load(tmpIni));
             CHECK(old.uiLanguage == code);
             CHECK(old.isChinese() == (std::string(code) == "zh"));
+        }
+    }
+    {
+        // stat_probe=1 (research) is read, and written back only while set
+        { std::ofstream f(tmpIni); f << "stat_probe=1\n"; }
+        lmap::Config probe;
+        CHECK(probe.load(tmpIni) && probe.statProbe);
+        CHECK(probe.save(tmpIni));
+        lmap::Config again;
+        CHECK(again.load(tmpIni) && again.statProbe);
+        again.statProbe = false;
+        CHECK(again.save(tmpIni));
+        lmap::Config off;
+        CHECK(off.load(tmpIni) && !off.statProbe);
+    }
+    {
+        // cursor_probe (research): the levels that copy the radar's memory exist only in a research build
+        const int top = lmap::Config::kCursorProbeMax;
+#ifdef LMAP_RESEARCH
+        static_assert(lmap::Config::kCursorProbeMax == 4);
+#else
+        static_assert(lmap::Config::kCursorProbeMax == 2);
+#endif
+        const std::pair<const char*, int> levels[] = {{"0", 0}, {"1", 1}, {"2", 2}, {"3", std::min(3, top)}, {"4", top}, {"99", top}, {"-3", 0}, {"x", 0}};
+        for (const auto& [text, want] : levels) {
+            { std::ofstream f(tmpIni); f << "cursor_probe=" << text << "\n"; }
+            lmap::Config probe;
+            CHECK(probe.load(tmpIni) && probe.cursorProbe == want);
+            CHECK(probe.save(tmpIni));
+            lmap::Config again;
+            CHECK(again.load(tmpIni) && again.cursorProbe == want);
         }
     }
     {
@@ -946,6 +996,25 @@ int main(int argc, char** argv) {
         CHECK(errors.size() == 4);  // the bad line, no @name, an unknown key, the %-codes
     }
     std::printf("[PASS] Language files pass the contribution checks\n");
+
+    {
+        auto state = std::make_unique<lmap::OverlayAppState>();
+        state->cfg.overlayEnabled = true;
+        state->visiblePins.resize(2001);
+        for (const auto* code : {"en", "zh"}) {
+            state->texts.load(assetsDir / "data" / "lang", code);
+            state->hiddenByLimit = 0;
+            const auto plain = lmap::UiRenderer::nativeMapBannerText(*state);
+            const auto end = plain.find(L')', plain.find(L"(2001"));
+            CHECK(end != std::wstring::npos);
+            const std::wstring label = state->texts.text("ui.pause_map_hidden");
+            CHECK(plain.find(label) == std::wstring::npos);
+            state->hiddenByLimit = 3782;
+            const auto shown = lmap::UiRenderer::nativeMapBannerText(*state);
+            CHECK(shown == plain.substr(0, end + 1) + L", " + label + L" (3782)" + plain.substr(end + 1));
+        }
+        std::puts("[PASS] Hidden count follows visible pins and disappears at zero");
+    }
 
     // 2. Native MapCam 4-matrix FullComposite projection math test (matches 0x144F1D350 + 0x142A7D600)
     lmap::Mat4Col id{};
@@ -2632,8 +2701,17 @@ int main(int argc, char** argv) {
                 CHECK(names > 0);
             }
         }
-        // English: no file, the data's own text; switching back gives the same French again
-        CHECK(!st.data.applyMarkerLanguage(dataDir, "en"));
+        // English: MapGenie keeps the data's own text, Gamersky's groups and categories are no longer Chinese (#32)
+        CHECK(st.data.applyMarkerLanguage(dataDir, "en"));
+        {
+            auto english = [](const std::wstring& name) {
+                return !name.empty() && std::all_of(name.begin(), name.end(), [](wchar_t c) { return c < 0x80; });
+            };
+            for (const auto& g : st.data.gamersky.groups) CHECK(english(g.displayName()));
+            for (const auto& c : st.data.gamersky.categories) CHECK(english(c.displayName()));
+            for (const auto& g : st.data.mapgenie.groups) CHECK(g.wnameLocal.empty());
+            for (const auto& c : st.data.mapgenie.categories) CHECK(c.wnameLocal.empty());
+        }
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         CHECK(otis->displayDescription().find(L"black chair") != std::wstring::npos);
         st.data.search(lmap::MapSource::MapGenie, "mural", otis->wx, otis->wy, false, hits, 120, L"");
@@ -2657,17 +2735,67 @@ int main(int argc, char** argv) {
             for (const auto& c : st.data.mapgenie.categories) named += c.wnameLocal.empty() ? 0 : 1;
             CHECK(named >= 100);
         }
-        CHECK(!st.data.applyMarkerLanguage(dataDir, "en"));
+        CHECK(st.data.applyMarkerLanguage(dataDir, "en"));
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         // Russian: every group named, the titles and descriptions stay English
         CHECK(st.data.applyMarkerLanguage(dataDir, "ru"));
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         for (const auto& g : st.data.mapgenie.groups) CHECK(!g.wnameLocal.empty());
+        // Every language but Chinese names all of Gamersky's groups and categories (#32)
+        for (const char* code : {"en", "fr", "de", "es", "it", "pl", "pt-BR", "ru"}) {
+            CHECK(st.data.applyMarkerLanguage(dataDir, code));
+            auto readable = [](const std::wstring& name) {
+                return !name.empty() && std::none_of(name.begin(), name.end(), [](wchar_t c) { return c >= 0x2E80; });
+            };
+            for (const auto& g : st.data.gamersky.groups) CHECK(readable(g.displayName()));
+            for (const auto& c : st.data.gamersky.categories) CHECK(readable(c.displayName()));
+            // Nor any Chinese on a card
+            for (const auto& m : st.data.gamersky.markers) {
+                const auto foreign = [](wchar_t c) { return (c >= 0x2E80 && c < 0xA000) || (c >= 0xFF00 && c < 0xFFF0); };
+                const std::wstring& guide = m.guideText();
+                CHECK(readable(m.displayTitle()) && std::none_of(guide.begin(), guide.end(), foreign));
+            }
+        }
+        {
+            // The same object in both sources: MapGenie's text in the language, and back to Chinese
+            CHECK(st.data.gamerskyLinks.size() > 4500);
+            const auto [from, to] = st.data.gamerskyLinks.front();
+            const auto& gs = st.data.gamersky.markers[static_cast<size_t>(from)];
+            const auto& same = st.data.mapgenie.markers[static_cast<size_t>(to)];
+            for (const char* code : {"en", "fr", "ja"}) {  // ja: no file, English
+                st.data.applyMarkerLanguage(dataDir, code);
+                CHECK(gs.displayTitle() == same.displayTitle());
+            }
+            for (const char* code : {"en", "fr", "de", "es", "it", "pl", "pt-BR", "ru"}) {
+                st.data.applyMarkerLanguage(dataDir, code);
+                for (const auto* ds : {&st.data.gamersky, &st.data.mapgenie}) {
+                    for (const auto& m : ds->markers) {
+                        CHECK(m.guideText().find(L"**") == std::wstring::npos && m.guideText().find(L"||") == std::wstring::npos);
+                    }
+                }
+                // The quick search buttons: neither their label nor what they search is in Chinese, and they find something
+                lmap::OverlayAppState tags;
+                tags.cfg.uiLanguage = code;
+                tags.cfg.source = lmap::MapSource::Gamersky;
+                tags.texts.load(dataDir / "lang", code);
+                tags.data.gamersky = st.data.gamersky;
+                for (int i = 0; i < 5; ++i) {
+                    const std::wstring label = tags.quickTagLabel(i), term = tags.quickTagTerm(i);
+                    for (const wchar_t c : label + term) CHECK(c < 0x2E80);
+                    std::vector<lmap::MarkerRef> found;
+                    tags.data.search(lmap::MapSource::Gamersky, lmap::MapDataStore::wideToUtf8(term), 0.0, 0.0, false, found, 120, L"en-US");
+                    CHECK(!label.empty() && !found.empty());
+                }
+            }
+            CHECK(!st.data.applyMarkerLanguage(dataDir, "zh"));
+            for (const auto& m : st.data.gamersky.markers) CHECK(m.displayTitle() == m.wtitle && m.guideText() == m.wdesc);
+        }
         // Gamersky's texts come from their own part of the file: an id of both sources is never mixed up
         {
             const auto dir = std::filesystem::temp_directory_path() / "leonida_marker_texts";
             std::filesystem::create_directories(dir);
             auto& gs = st.data.gamersky;
+            const auto links = std::exchange(st.data.gamerskyLinks, {});  // only the file's texts here
             CHECK(!gs.markers.empty() && !gs.categories.empty() && !gs.groups.empty());
             const std::string first = std::to_string(gs.markers.front().id);
             { std::ofstream f(dir / "markers.xx.json", std::ios::binary);
@@ -2679,6 +2807,7 @@ int main(int argc, char** argv) {
             for (const auto& marker : st.data.mapgenie.markers) CHECK(marker.wtitleLocal.empty());
             CHECK(!st.data.applyMarkerLanguage(dir, "en"));
             CHECK(gs.markers.front().wtitleLocal.empty() && gs.groups.front().wnameLocal.empty() && gs.categories.front().wnameLocal.empty());
+            st.data.gamerskyLinks = links;
             std::filesystem::remove_all(dir);
         }
         // Every id of every markers.<code>.json exists in mapgenie.json
@@ -3288,6 +3417,58 @@ int main(int argc, char** argv) {
                 st.data.mapgenie.recountCollected(st.data.progress);
                 std::printf("[PASS] Standout vehicles: compendium counter, nearest unticked vehicle\n");
             }
+            // Research probe of game statistics (stat_probe=1): one line per statistic
+            {
+                lmap::StatProbeEntry e;
+                CHECK(lmap::parseStatProbeLine("stunt.jump.011ee08f int 0x1A2B3C4D 0x011EE08F", e));
+                CHECK(e.label == "stunt.jump.011ee08f" && !e.isBool && e.base == 0x1A2B3C4Du && e.qualifier == 0x011EE08Fu);
+                CHECK(lmap::parseStatProbeLine("meditation.2eeb9ddd bool 0xA74BEE3D 0x2EEB9DDD\r", e));
+                CHECK(e.isBool && e.base == 0xA74BEE3Du && e.qualifier == 0x2EEB9DDDu);
+                CHECK(lmap::parseStatProbeLine("count.meditations int 0x12345678 0x00000000", e) && e.qualifier == 0);
+                CHECK(!lmap::parseStatProbeLine("# comment", e));
+                CHECK(!lmap::parseStatProbeLine("", e));
+                CHECK(!lmap::parseStatProbeLine("label float 0x1 0x2", e));
+                CHECK(!lmap::parseStatProbeLine("label int 12 0x2", e));
+                CHECK(!lmap::parseStatProbeLine("label int 0x1", e));
+                CHECK(lmap::statProbeGroup("stunt.jump.011ee08f") == "stunt.jump");
+                CHECK(lmap::statProbeGroup("count.meditations") == "count.meditations");
+
+                // An owner of its own (a shooting range, a drone venue) as an optional last field
+                CHECK(lmap::parseStatProbeLine("stunt.jump.011ee08f int 0x1A2B3C4D 0x011EE08F", e) && !e.hasOwner);
+                CHECK(lmap::parseStatProbeLine("act.drone_route.capri.routea int 0x9164BFEF 0x00000012 0x00000034", e));
+                CHECK(e.hasOwner && e.owner == 0x34u && e.qualifier == 0x12u);
+                CHECK(!lmap::parseStatProbeLine("act.x int 0x1 0x2 nothex", e));
+                CHECK(lmap::statProbeGroup("act.drone_route.capri.routea") == "act.drone_route");
+                CHECK(lmap::statProbeGroup("act.race_won.063f3aef") == "act.race_won");
+
+                // Activities are watched while playing: only a change after the first reading counts
+                lmap::StatWatch watch;
+                CHECK(lmap::StatWatch::watched("act.race_won.063f3aef") && !lmap::StatWatch::watched("stunt.jump.011ee08f"));
+                int before = -1;
+                CHECK(!watch.changed(7, 0, before));
+                CHECK(!watch.changed(7, 0, before));
+                CHECK(watch.changed(7, 1, before) && before == 0);
+                CHECK(!watch.changed(7, 1, before));
+                CHECK(!watch.changed(8, 5, before));
+
+                // The list shipped: every activity, each statistic once
+                std::ifstream list(assetsDir / "data" / "stat_probe.txt");
+                CHECK(list.is_open());
+                std::map<std::string, int> groups;
+                std::set<std::tuple<uint32_t, uint32_t, uint32_t, bool>> ids;
+                std::string text;
+                while (std::getline(list, text)) {
+                    if (text.empty() || text[0] == '#') continue;
+                    CHECK(lmap::parseStatProbeLine(text, e));
+                    ++groups[lmap::statProbeGroup(e.label)];
+                    if (lmap::StatWatch::watched(e.label)) CHECK(ids.insert({e.base, e.qualifier, e.owner, e.hasOwner}).second);
+                }
+                CHECK(groups["act.race_won"] == 41 && groups["act.race_played"] == 41 && groups["act.challenge"] == 13);
+                CHECK(groups["act.range"] == 42 && groups["act.range_runs"] == 42);
+                CHECK(groups["act.drone_route"] == 42 && groups["act.drone_tries"] == 42 && groups["act.drone_found"] == 14);
+                std::printf("[PASS] Research probe: activities with their own owner, changes watched while playing\n");
+            }
+
             // Catch-up at load for 'p' items: the learnt marker of an id, kept on disk
             auto poolHashes = [&](const std::string& pool) {
                 std::vector<uint32_t> out;
@@ -3764,8 +3945,7 @@ int main(int argc, char** argv) {
             return px;
         };
 
-        // Draw one missing cell, one live native pin and one pin underneath
-        // the expanded menu. Check actual output, not just the atlas index.
+        // Draw two missing cells on either side of one live native pin.
         {
             auto view = std::make_unique<lmap::OverlayAppState>();
             auto& settings = view->cfg;
@@ -3773,6 +3953,8 @@ int main(int argc, char** argv) {
             settings.overlayEnabled = true;
             settings.overlayOpacity = 1.f;
             settings.offsetWx = settings.offsetWy = 0;
+            settings.nativeMapPins = true;
+            settings.overlayOverflow = false;
             view->liveWorld = view->drawMissingPins = view->nativeMap.active = true;
             auto& m = view->nativeMap.fullComposite;
             m.c[0][0] = m.c[1][1] = m.c[3][3] = 1.f;
@@ -3784,7 +3966,9 @@ int main(int argc, char** argv) {
             }
             CHECK(!ds.categories.empty());
             ds.categories.front().enabled = true;
-            for (const double x : {30., 80., 130.}) {
+            // Separate the samples by more than a full icon width.
+            constexpr int pinX[] = {50, 100, 140};
+            for (const double x : pinX) {
                 auto& pin = ds.markers.emplace_back();
                 pin.wx = x;
                 pin.wy = 120.;
@@ -3792,8 +3976,7 @@ int main(int argc, char** argv) {
                 pin.progressKey = std::to_string(x);
             }
             ds.buildWorldGrid();
-            view->setGamePins({{std::hash<std::string>{}(ds.markers[1].progressKey), 80.f, 120.f}});
-            view->mapMask = lmap::PauseMapMask::layout(1920,1080,{60,621});
+            view->setGamePins({{std::hash<std::string>{}(ds.markers[1].progressKey), pinX[1], 120.f}});
             auto target = makeTarget();
             d2dCtx->SetTarget(target.Get());
             std::vector<std::vector<uint8_t>> samples;
@@ -3804,11 +3987,11 @@ int main(int argc, char** argv) {
                 if (px.size() != 160*160*4) return -1;
                 int left = 0, middle = 0, right = 0;
                 for (int y = 110; y < 131; ++y) for (int i = -10; i <= 10; ++i) {
-                    left += px[(y*160 + 30+i)*4+3];
-                    middle += px[(y*160 + 80+i)*4+3];
-                    right += px[(y*160 + 130+i)*4+3];
+                    left += px[(y*160 + pinX[0]+i)*4+3];
+                    middle += px[(y*160 + pinX[1]+i)*4+3];
+                    right += px[(y*160 + pinX[2]+i)*4+3];
                 }
-                if (left || middle || !right) return -1;
+                if (!left || middle || !right) return -1;
                 samples.push_back(px);
                 return right;
             };
@@ -3822,7 +4005,7 @@ int main(int argc, char** argv) {
             const auto plain = paint();
             CHECK(samples[0] == samples.back());
             // Measure the actual vertical centre when a sheet has no native
-            // resting image and the clipped renderer owns the full fade.
+            // resting image and the overlay renderer owns the full fade.
             for (int a = 0; a < 6; ++a) {
                 settings.iconSet = a < 4 ? 0 : a-3;
                 settings.iconStyle = a < 4 ? a : 0;
@@ -3833,7 +4016,7 @@ int main(int argc, char** argv) {
                     const int total = paint();
                     CHECK(total > 0 && (!previous || total < previous));
                     int moment = 0;
-                    for (int y = 110; y < 131; ++y) for (int x = 120; x <= 140; ++x)
+                    for (int y = 110; y < 131; ++y) for (int x = pinX[2] - 10; x <= pinX[2] + 10; ++x)
                         moment += y * samples.back()[(y*160 + x)*4+3];
                     const double cy = double(moment) / total;
                     if (!previous) centre = cy;
@@ -3843,7 +4026,7 @@ int main(int argc, char** argv) {
             }
             settings.iconStyle = settings.iconSet = 0;
             view->pinFade = 1.f;
-            std::puts("[PASS] All six masked uncollected icons fade within a quarter pixel of their original vertical centre");
+            std::puts("[PASS] All six uncollected icons fade within a quarter pixel of their original vertical centre");
             ds.markers.back().collectedCached = true;
             const auto done = paint();
             view->pinFade = .12f;
@@ -3853,7 +4036,6 @@ int main(int argc, char** argv) {
             // over capacity and one unpublished. Only the extra may get pixels.
             view->pinFade = 1.f;
             view->drawMissingPins = false;
-            view->mapMask = {};
             const auto pinIdAt = [&](size_t i) { return std::hash<std::string>{}(ds.markers[i].progressKey); };
             const auto renderExtras = [&] {
                 if (view->nativeOnly()) ui.updateLiveHits(*view, 1920, 1080, true);
@@ -3862,7 +4044,7 @@ int main(int argc, char** argv) {
                 if (px.size() != 160*160*4) return -1;
                 int drawn = 0;
                 for (int i = 0; i < 3; ++i)
-                    for (int x = 20 + i*50; x <= 40 + i*50; ++x)
+                    for (int x = pinX[i] - 10; x <= pinX[i] + 10; ++x)
                         for (int y = 80; y < 145; ++y)
                             if (px[(y*160 + x)*4+3]) drawn |= 1 << i;
                 return drawn;
@@ -3871,82 +4053,20 @@ int main(int argc, char** argv) {
             CHECK(!settings.overlayOverflow && renderExtras() == 0 && view->visiblePins.size() == 1);
             settings.overlayOverflow = true;
             CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
+            for (const auto& hit : view->visiblePins) CHECK(std::abs(hit.sy - (120.f - 1080.f * .017f)) < .01f);
             view->overflowPinIds = {pinIdAt(0), pinIdAt(1)}; // the game still owns the second during a handoff
             CHECK(renderExtras() == 1 && view->visiblePins.size() == 2);
-            view->setGamePins({{pinIdAt(2), 130.f, 120.f}});
+            view->setGamePins({{pinIdAt(2), pinX[2], 120.f}});
             CHECK(renderExtras() == 3 && view->visiblePins.size() == 3);
             view->overflowPinIds.clear();
             CHECK(view->nativeOnly() && renderExtras() == 0 && view->visiblePins.size() == 1);
             settings.nativeMapPins = false;
             view->setGamePins({});
             CHECK(renderExtras() == 7 && view->visiblePins.size() == 3);
+            for (const auto& hit : view->visiblePins) CHECK(std::abs(hit.sy - 120.f) < .01f);
             std::puts("[PASS] Overflow Hide and Overlay pixels, per-ID ownership, no unpublished hits or double draws");
-            // The game lifts icons by 1.7% of the view height. Put the entire
-            // icon within the left panel, clear of the gap below the header.
-            settings.offsetWy = 24.;
-            // The compact mask remains active without a detected rail.
-            view->mapMaskChanged = false;
-            view->updatePauseMask(1920, 1080, {});
-            CHECK(view->mapMaskChanged && view->mapMask.contains(30, 120) && !view->mapMask.contains(90, 120));
-            CHECK(view->mapMask.contains(960, 50) && view->mapMask.contains(1800, 130) && view->mapMask.contains(1800, 920));
-            // Expanding and shrinking the rail updates both pixels and hits at a fixed camera.
-            view->updatePauseMask(1920, 1080, {110, 621});
-            CHECK(view->mapMask.contains(90, 120));
-            CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
-            view->updatePauseMask(1920, 1080, {60, 621});
-            CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
-            settings.nativeMapPins = true;
-            view->setGamePins({{pinIdAt(1), 80.f, 120.f}});
-            view->overflowPinIds = {pinIdAt(0), pinIdAt(2)};
-            CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
-            std::puts("[PASS] Pause menu panels clip Overlay and overflow pixels and hits");
             d2dCtx->SetTarget(rt.Get());
-            std::puts("[PASS] Six distinct rendered icons, switch back, collected fade, menu clipping and native deduplication");
-        }
-
-        // Full-map occlusion. Sample a real WARP render target across panel edges,
-        // including a pin centred just outside the rail with part of it underneath.
-        {
-            using Rail = lmap::PauseRail;
-            using Mask = lmap::PauseMapMask;
-            const auto full = Mask::layout(3840.f, 2160.f);
-            CHECK(full.contains(1279.f, 156.f) && full.contains(1905.f, 114.f));
-            CHECK(full.contains(102.f, 744.f) && full.contains(123.f, 1005.f));
-            CHECK(!full.contains(290.f, 738.f) && !full.contains(703.f, 228.f));
-            const auto ultra = Mask::layout(2000.f, 835.f);
-            CHECK(ultra.contains(37.f, 40.f) && ultra.contains(1690.f, 60.f) && !ultra.contains(1800.f, 60.f));
-            CHECK(ultra.contains(1901.f, 111.f) && ultra.contains(1748.f, 764.f));
-            CHECK(!ultra.contains(1900.f, 230.f));
-            CHECK(Mask::layout(3840.f / 1.75f, 2160.f / 1.75f).contains(143.f / 1.75f, 594.f / 1.75f));
-            std::vector<uint32_t> sample(Rail::width * Rail::height, 0x222230u);
-            CHECK(Rail::detect(nullptr) == Rail{} && Rail::detect(sample.data()) == Rail{});
-            std::fill(sample.begin(), sample.end(), 0xB4C7DDu);
-            for (int y = 0; y < 175; ++y) {
-                for (int x = 1; x < 97; ++x) {
-                    if (y % 12 > 2 || x % 17 < 3) sample[y * Rail::width + x] = 0x35384Au;
-                }
-            }
-            const auto expanded = Mask::layout(1920.f, 1080.f, Rail::detect(sample.data()));
-            CHECK(expanded.contains(380, 780) && !expanded.contains(410, 780));
-            const auto mask = Mask::layout(1920.f, 1080.f);
-            CHECK(!mask.contains(380, 780));
-            auto cut = makeTarget();
-            CHECK(cut != nullptr);
-            d2dCtx->SetTarget(cut.Get());
-            for (float backdrop : {0.0f, 1.0f / 255.0f}) {
-                d2dCtx->BeginDraw();
-                d2dCtx->Clear(D2D1::ColorF(1, 0, 0, 1));
-                mask.clearPanels(d2dCtx.Get(), backdrop);
-                CHECK(SUCCEEDED(d2dCtx->EndDraw()));
-                const auto px = readPixels(cut.Get());
-                CHECK(px.size() == 160 * 160 * 4);
-                const auto alpha = [&](int x, int y) { return px[4 * (160 * y + x) + 3]; };
-                const int cleared = backdrop == 0 ? 0 : 1;
-                CHECK(alpha(125, 92) == cleared && alpha(125, 93) == 255);
-                CHECK(alpha(79, 120) == cleared && alpha(80, 120) == 255 && alpha(45, 99) == 255);
-            }
-            d2dCtx->SetTarget(rt.Get());
-            std::printf("[PASS] Pause map: header, filter panels, cash, hints, DPI, ultrawide and pixel clipping\n");
+            std::puts("[PASS] Six distinct rendered icons, switch back, collected fade, and native deduplication");
         }
 
         // Direct drawing of a collected pin (alpha 1: body at 0.40, badge at 0.96)
@@ -4956,6 +5076,34 @@ int main(int argc, char** argv) {
     }
 
     {
+        auto view = std::make_unique<lmap::OverlayAppState>();
+        lmap::InputController input;
+        lmap::SharedBridge bridge;
+        lmap::PlayerTelemetry player{};
+        input.setCallbacks([&](bool open) { view->menuOpen = open; });
+        const auto frame = [&](uint64_t tick, bool queued) {
+            player.tickCount = tick;
+            bridge.toggleMenuRequested = queued;
+            input.updateFrame(*view, bridge, player, nullptr, 96.f, 0.5);
+        };
+        view->viseFound = true;
+        view->nativeMap.active = true;
+        frame(30, true);
+        CHECK(view->menuOpen);
+        frame(30, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        view->nativeMap.active = false;
+        frame(30, false);  // the map closed, but scripts are still paused
+        frame(31, true);   // VISE replays the press after the normal debounce expired
+        CHECK(!view->menuOpen && !bridge.toggleMenuRequested);
+        frame(32, false);
+        frame(33, true);   // a fresh gameplay tap still works
+        CHECK(view->menuOpen);
+        std::puts("[PASS] A replayed map key cannot reopen the menu in gameplay");
+    }
+
+    {
         // The game's own map cursor, moved by a keyboard and mouse mod (TrueKeys) while Windows' is hidden or held
         lmap::NativeMapSnapshot mapSnap;
         mapSnap.active = true;
@@ -5031,6 +5179,16 @@ int main(int argc, char** argv) {
             lmap::RaisedSpotCache cache;
             CHECK(!cache.matches(*view));
             CHECK(cache.pick(*view, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
+            // Same tilted camera and stationary cursor across a live renderer switch.
+            view->liveWorld = true;
+            view->cfg.nativeMapPins = true;
+            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 43.28f) < .1f);
+            view->cfg.nativeMapPins = false;
+            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 80.f) < .1f);
+            float pinX = 0, pinY = 0;
+            view->nativeMap.zPlane = 40;
+            CHECK(view->projectPausePin(100, 0, pinX, pinY) && pinX == 1060 && pinY == 520);
+            view->nativeMap.zPlane = 0;
             for (int i = 0; i < 250; ++i) {
                 h = 0;
                 CHECK(cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
@@ -5117,7 +5275,10 @@ int main(int argc, char** argv) {
 
         lmap::Config keys;
         CHECK(keys.quickSourceKey == VK_TAB);
+        CHECK(lmap::keysSharedWithTrueKeys(keys) == "N, C");  // no source to change
+        keys.uiLanguage = "zh";
         CHECK(lmap::keysSharedWithTrueKeys(keys) == "N, C, TAB");
+        keys.uiLanguage = "en";
         keys.menuKeyName = "F9";
         keys.quickCollectKeyName = "k";
         keys.quickSourceKeyName = "none";
@@ -5155,38 +5316,6 @@ int main(int argc, char** argv) {
         st.hoveredMarker = {};
         st.pinnedMarker = {};
         st.menuOpen = true;
-
-        // The native pause menu can move over the last draw's hit list.
-        st.visiblePins.push_back({other, 77.0f, 300.0f, false});
-        st.visiblePins.push_back({pinned, 700.0f, 100.0f, false});
-        input.onMouseMove(st, 85.0f, 300.0f);
-        CHECK(st.hoveredMarker == other);
-        st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f);
-        st.mapMaskChanged = true;
-        st.menuOpen = false;
-        st.pinnedMarker = pinned;  // the queued key must not fall through to this card
-        bridge.quickTeleportRequested = true;
-        input.updateFrame(st, bridge, tel, nullptr, 96.0f, 0.016);
-        lmap::TeleportRequest tp;
-        CHECK(!st.mapMaskChanged && !st.hoveredMarker.valid() && !bridge.takeTeleport(tp));
-        CHECK(st.pinnedMarker == pinned);
-        st.pinnedMarker = {};
-        st.menuOpen = true;
-        input.onMouseMove(st, 85.0f, 300.0f);  // cursor outside, pin behind the left rail
-        CHECK(!st.hoveredMarker.valid());
-        input.onMouseMove(st, 700.0f, 100.0f);
-        CHECK(st.hoveredMarker == pinned);
-        input.onMouseMove(st, 700.0f, 88.0f);  // cursor behind the header, pin outside
-        CHECK(!st.hoveredMarker.valid());
-        input.onLButtonDown(st, bridge, tel, 700.0f, 88.0f);
-        CHECK(!st.pinnedMarker.valid() && closed == 0);
-        st.pinnedMarker = pinned;
-        input.onLButtonDown(st, bridge, tel, 77.0f, 300.0f);
-        CHECK(st.pinnedMarker == pinned && closed == 0);
-        st.pinnedMarker = {};
-        st.mapMask = {};
-        st.visiblePins.resize(2);
-        std::printf("[PASS] Pause panels exclude hidden targets and pointers while preserving search pins\n");
 
         CHECK(checkHiddenHover(st, tel, pinned, other) == 0);
 
@@ -5231,6 +5360,7 @@ int main(int argc, char** argv) {
         auto view = std::make_unique<lmap::OverlayAppState>();
         view->nativeMap.active = true;
         view->liveWorld = true;
+        view->cfg.nativeMapPins = true;
         view->cfg.showMapBanner = false;
         lmap::RedrawGate gate;
         double now = 100.0;
@@ -5269,6 +5399,44 @@ int main(int argc, char** argv) {
         view->pinFade = .5f;
         CHECK(ask() && !ask());
         std::printf("[PASS] Native pan and fade skip Direct2D redraws while labels, banner, hover and holds stay live\n");
+    }
+
+    {
+        // A full game pool can keep the same visible count as the number hidden changes.
+        auto view = std::make_unique<lmap::OverlayAppState>();
+        view->liveWorld = view->cfg.nativeMapPins = view->nativeMap.active = true;
+        view->cfg.overlayOverflow = false;
+        auto& m = view->nativeMap.fullComposite.c;
+        m[0][0] = m[1][1] = m[3][3] = 1.f;
+        lmap::MapPinView style{true, 0, 0, 1};
+        std::vector<lmap::PausePin> pins{{1, 960, 500, {}, {}}, {2, 100, 500, {}, {}},
+                                         {3, 1900, 500, {}, {}}, {4, 2500, 500, {}, {}}};
+        std::unordered_set<uint64_t> selected;
+        auto rank = [&](int allowance, bool filter) {
+            view->pauseSelection.update(view->nativeMap, style, 1, pins, selected, filter, true, allowance);
+            view->resolvePauseLayers(true, true, false);
+        };
+        lmap::RedrawGate gate;
+        double now = 0;
+        auto redraw = [&] { now += .01; return gate.needed(now, *view, tel, 1920, 1080); };
+        rank(1, true);
+        CHECK(view->hiddenByLimit == 2 && view->nativeOnly() && redraw() && !redraw());
+        m[3][0] = 50;  // the third pin moves off screen
+        rank(1, false);
+        CHECK(view->hiddenByLimit == 1 && redraw() && !redraw());
+        m[3][0] = 0;
+        rank(2, false);  // one waiting for unpause, one over the limit
+        CHECK(view->waitingPins && view->hiddenByLimit == 1);
+        view->cfg.overlayOverflow = true;
+        view->resolvePauseLayers(true, false, false);
+        CHECK(view->hiddenByLimit == 0 && view->overflowCount() == 1);
+        view->cfg.overlayOverflow = false;
+        pins.resize(1);
+        rank(1, true);
+        CHECK(!view->hiddenByLimit && !view->waitingPins);
+        view->resolvePauseLayers(false, false, false);
+        CHECK(!view->hiddenByLimit);
+        std::puts("[PASS] Top bar counts only in-view markers hidden by the game limit");
     }
 
     {
@@ -5379,6 +5547,9 @@ int main(int argc, char** argv) {
             w.menuOpen = true;
             CHECK(w.windowWanted());
             w.menuOpen = false;
+            w.cfg.cursorProbe = 1;  // the research marks
+            CHECK(w.windowWanted());
+            w.cfg.cursorProbe = 0;
             w.padMenuOpen = true;
             CHECK(w.windowWanted());
             w.padMenuOpen = false;
@@ -5577,26 +5748,26 @@ int main(int argc, char** argv) {
             CHECK(!clickRow(SET_PAUSE_MAP_RENDERER));  // unsupported host
             CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
             st.liveWorld = true;
-            CHECK(st.nativeOnly() && clickRow(SET_PAUSE_MAP_RENDERER));
             CHECK(!st.nativePauseMap() && !st.nativeOnly());
             CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
             Config saved;
-            CHECK(saved.load(st.iniPath) && !saved.nativeMapPins && saved.viseIcons && saved.overlayEnabled);
-            CHECK(saved.minimapMode == MinimapMode::Game && saved.liveWorldPins(true, true));
-            CHECK(!saved.overlayOverflow && saved.source == MapSource::MapGenie);
             CHECK(clickRow(SET_PAUSE_MAP_RENDERER) && st.nativeOnly());
             CHECK(saved.load(st.iniPath) && saved.nativeMapPins && saved.viseIcons && saved.overlayEnabled);
-            CHECK(!saved.overlayOverflow && saved.source == MapSource::MapGenie);
+            CHECK(saved.overlayOverflow && saved.source == MapSource::MapGenie);
             CHECK(saved.minimapMode == MinimapMode::Game && saved.liveWorldPins(true, true));
             st.settingsOpen.back() = false;
             CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
             st.settingsOpen.back() = true;
             CHECK(clickRow(SET_PAUSE_MAP_OVERFLOW));
-            CHECK(saved.load(st.iniPath) && saved.overlayOverflow && saved.nativeMapPins && saved.viseIcons);
-            CHECK(st.nativeOnly()); // no overflow, no extra overlay pass
-            CHECK(clickRow(SET_PAUSE_MAP_OVERFLOW));
             CHECK(saved.load(st.iniPath) && !saved.overlayOverflow && saved.nativeMapPins && saved.viseIcons);
-            std::puts("[PASS] Advanced overflow defaults to Hide and persists both choices independently of Game mode");
+            CHECK(clickRow(SET_PAUSE_MAP_RENDERER) && !st.nativePauseMap());
+            CHECK(saved.load(st.iniPath) && !saved.nativeMapPins && !saved.overlayOverflow && saved.viseIcons);
+            CHECK(!clickRow(SET_PAUSE_MAP_OVERFLOW));
+            CHECK(clickRow(SET_PAUSE_MAP_RENDERER) && st.nativeOnly()); // no overflow, no extra overlay pass
+            CHECK(clickRow(SET_PAUSE_MAP_OVERFLOW));
+            CHECK(saved.load(st.iniPath) && saved.overlayOverflow && saved.nativeMapPins && saved.viseIcons);
+            CHECK(clickRow(SET_PAUSE_MAP_RENDERER) && !st.nativePauseMap());
+            std::puts("[PASS] Both settings default to Overlay and preserve explicit Game and Hide choices");
             st.liveWorld = false;
             std::puts("[PASS] Pause map renderer switches both ways and keeps VISE icons");
         }
@@ -5672,8 +5843,45 @@ int main(int argc, char** argv) {
         draw();
         saveShot(d2dCtx.Get(), rt.Get(), "touches-reglages");
         key('K');
+        key('J');  // the source is chosen in Chinese only
+        CHECK(st.data.getMarker(st.pinnedMarker)->collectedCached == before && st.cfg.source == MapSource::MapGenie);
+        const auto drawn = [&](int id) {
+            return std::any_of(st.buttons.begin(), st.buttons.end(), [&](const auto& b) { return b.id == id; });
+        };
+        const auto listed = [&](int id) {
+            return std::any_of(st.menuRows.begin(), st.menuRows.end(), [&](const MenuListRow& r) { return r.settingId == id; });
+        };
+        const int sourceRow = SET_KEY_0 + static_cast<int>(KeyAction::Source);
+        const auto choice = [&](bool wanted, const char* shot) {
+            st.activeTab = MenuTab::Settings;
+            draw();
+            if (listed(sourceRow) != wanted || !listed(collect)) return false;
+            st.activeTab = MenuTab::Filters;
+            draw();
+            saveShot(d2dCtx.Get(), rt.Get(), shot);
+            for (int id : {BTN_SRC_GAMERSKY, BTN_SRC_MAPGENIE, BTN_SRC_BOTH}) if (drawn(id) != wanted) return false;
+            return drawn(BTN_PRESET_CORE) && drawn(BTN_HIDE_COLLECTED);
+        };
+        CHECK(choice(false, "filtres-sans-source"));
+        // Its key can be another action's, and does one thing only
+        st.activeTab = MenuTab::Settings;
+        draw();
+        CHECK(clickRow(collect));
         key('J');
-        CHECK(st.data.getMarker(st.pinnedMarker)->collectedCached == before && st.cfg.source == MapSource::Both);
+        CHECK(st.keyCapture < 0 && st.cfg.quickCollectKey == 'J' && st.cfg.quickSourceKey == 0);
+        st.animTime += 0.5;
+        st.cfg.uiLanguage = "zh";
+        CHECK(choice(true, "filtres-chinois"));
+        st.cfg.setKey(KeyAction::Source, 'U' + 1);
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::Both);
+        // Another language with a source not converted yet: the choice stays until it is MapGenie
+        st.cfg.uiLanguage = "en";
+        CHECK(choice(true, "filtres-source-restante"));
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::Gamersky);
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::MapGenie && choice(false, "filtres-revenu"));
 
         st.menuOpen = false;
         st.pinnedMarker = {};
@@ -5740,7 +5948,7 @@ int main(int argc, char** argv) {
         CHECK(settings() == atFirst);
         st.settingsOpen.fill(true);
         draw();
-        CHECK(settings() == 39);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39)
+        CHECK(settings() == 38);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39; one less without the source key, in Chinese only)
         {
             const auto row = std::find_if(st.menuRows.begin(), st.menuRows.end(),
                 [](const auto& r) { return r.kind == lmap::MenuListRow::Kind::SettingItem && r.settingId == lmap::SET_SURVEYS; });
@@ -5755,6 +5963,65 @@ int main(int argc, char** argv) {
             click(st.listRect.left + 60.0f, st.listRect.top + at - st.listScroll);
             CHECK(!st.cfg.surveys);
             st.listScroll = scroll;
+            draw();
+        }
+        {
+            // The card shows its whole text: over the game's map it cannot be scrolled
+            using namespace lmap;
+            const auto pinnedBefore = st.pinnedMarker, hoveredBefore = st.hoveredMarker;
+            const bool menuBefore = st.menuOpen, hoverBefore = st.cfg.showDetailOnHover;
+            const float mxBefore = st.mouseX, myBefore = st.mouseY;
+            CHECK(st.data.applyMarkerLanguage(assetsDir / "data", "fr"));
+            st.cfg.showDetailOnHover = true;
+            st.pinnedMarker = {};
+            st.menuOpen = false;
+            st.mouseX = st.mouseY = 1.0f;
+            const auto hover = [&](const std::string& key, float w, float h) {
+                st.hoveredMarker = st.data.refOf(key);
+                st.detailScroll = 0.0f;
+                ui.render(d2dCtx.Get(), st, icons, tel, w, h);
+                return st.hoveredMarker.valid();
+            };
+            const auto tall = [&] { return st.detailRect.bottom - st.detailRect.top; };
+            int guides = 0;
+            for (const auto& m : st.data.mapgenie.markers) {
+                if (m.displayDescription().size() < 700) continue;
+                ++guides;
+                for (const auto& [w, h] : {std::pair{1920.0f, 1080.0f}, std::pair{3412.0f, 960.0f}}) {
+                    CHECK(hover(m.progressKey, w, h) && st.detailRect.bottom <= h && st.detailRect.left >= 0.0f && st.detailRect.right <= w);
+                    if (st.detailMaxScroll > 0.0f) std::printf("card cut: %s at %.0fx%.0f, %.0f left\n", m.progressKey.c_str(), w, h, st.detailMaxScroll);
+                    CHECK(st.detailMaxScroll == 0.0f);
+                }
+            }
+            CHECK(guides > 50);
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f) && tall() > 400.0f);  // a long bank guide
+            CHECK(hover("mg:1090136", 1920.0f, 1080.0f));
+            saveShot(d2dCtx.Get(), rt.Get(), "fiche-longue");
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f));
+            // Under the pointer: on the other side. A short text keeps the card as it was
+            const auto was = st.detailRect;
+            st.mouseX = (was.left + was.right) * 0.5f;
+            st.mouseY = was.top + 200.0f;
+            CHECK(hover("mg:1090136", 3412.0f, 960.0f) && st.detailRect.right < was.left && st.detailRect.left > 0.0f);
+            st.mouseX = st.mouseY = 1.0f;
+            std::string brief;
+            for (const auto& m : st.data.mapgenie.markers) if (brief.empty() && m.displayDescription().size() < 60) brief = m.progressKey;
+            CHECK(hover(brief, 1920.0f, 1080.0f) && tall() == 310.0f);
+            // A small window: what is left is scrolled in the menu, no further than the end
+            st.menuOpen = true;
+            st.pinnedMarker = st.data.refOf("mg:1090136");
+            ui.render(d2dCtx.Get(), st, icons, tel, 1024.0f, 576.0f);
+            CHECK(st.detailMaxScroll > 100.0f && st.detailRect.bottom <= 576.0f);
+            for (int i = 0; i < 200; ++i) input.onMouseWheel(st, st.detailRect.left + 40.0f, st.detailRect.top + 120.0f, -120);
+            CHECK(st.detailScroll == st.detailMaxScroll);
+            st.data.applyMarkerLanguage(assetsDir / "data", st.cfg.uiLanguage);
+            st.pinnedMarker = pinnedBefore;
+            st.hoveredMarker = hoveredBefore;
+            st.menuOpen = menuBefore;
+            st.cfg.showDetailOnHover = hoverBefore;
+            st.mouseX = mxBefore;
+            st.mouseY = myBefore;
+            st.detailScroll = 0.0f;
             draw();
         }
         {
@@ -5962,7 +6229,7 @@ int main(int argc, char** argv) {
             std::ofstream(dir / "backups" / "progress-20261219.json") << "{";
             recount();
             CHECK(counted() == 40);
-            CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen && st.progressCopies.size() == 4 && settings() == 44);  // and the note
+            CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen && st.progressCopies.size() == 4 && settings() == 43);  // and the note
             CHECK(clickRow(lmap::SET_RESTORE_NOTE) && st.restoreOpen);
             const int C0 = lmap::SET_RESTORE_COPY_0;
             CHECK(clickRow(C0) && st.restoreArmed < 0 && clickRow(C0 + 3) && st.restoreArmed < 0);  // the same as now, unreadable
@@ -6001,11 +6268,11 @@ int main(int argc, char** argv) {
             st.animTime += 1.0;
             CHECK(clickRow(C0) && counted() == 33);
             // Closed with the menu, or by its own line
-            CHECK(clickRow(lmap::SET_RESTORE) && !st.restoreOpen && settings() == 39);
+            CHECK(clickRow(lmap::SET_RESTORE) && !st.restoreOpen && settings() == 38);
             CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen);
             st.leavePresetEditing();
             draw();
-            CHECK(!st.restoreOpen && settings() == 39);
+            CHECK(!st.restoreOpen && settings() == 38);
             {
                 // Resync to the loaded save (#26): asked at the first click, sent to the game's side at the second
                 CHECK(clickRow(lmap::SET_RESYNC) && st.resyncArmed && !st.resyncWaiting);

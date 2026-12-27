@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <functional>
+#include <optional>
 #include "app_state.h"
 #include "pad_menu.h"
 #include "map_pad.h"
@@ -63,7 +64,7 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
                    const std::vector<std::pair<double, double>>& spots, float minDown, float maxUp, float sideDip,
                    float* heightOut = nullptr);
 
-// Cache only the geometry query. Panel coverage, hover hysteresis and
+// Cache only the geometry query. Hover hysteresis and
 // collection filtering are still checked against the current frame.
 class RaisedSpotCache {
 public:
@@ -150,6 +151,7 @@ private:
     void followTour(OverlayAppState& st, SharedBridge& bridge, const PlayerTelemetry& tel);
     void captureKey(OverlayAppState& st, UINT vk);
     void endCapture(OverlayAppState& st);
+    bool takeLocalMenuKey(const OverlayAppState& st, const PlayerTelemetry& tel);
 
     ToggleMenuFn m_onToggleMenu;
 
@@ -163,6 +165,9 @@ private:
     MapPadReader m_mapPadReader;
     MapPadHold m_mapPadHold;
     bool m_haveSelectorRef = false;
+    bool m_steeredLogged = false;
+    bool m_padSelectorLogged = false;
+    bool m_raisedLogged = false;
     RaisedSpotCache m_raisedSpot;
     POINT m_lastMouseScreen{};
     float m_lastTargetX = 0.0f;
@@ -181,6 +186,7 @@ private:
     KeyPress m_prevSyncMinusKey;
     KeyPress m_prevSyncPlusKey;
     KeyWays m_waysMenu;
+    std::optional<uint64_t> m_mapMenuTick;
     KeyWays m_waysOverlay;
     KeyWays m_waysCollect;
     KeyWays m_waysTeleport;

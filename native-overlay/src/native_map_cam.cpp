@@ -50,19 +50,23 @@ struct RawMapCapture {
     float targetY;
     float cursorX;
     float cursorY;
+    uint64_t mapMgrPtr;
+    uint64_t mapCamPtr;
+    uint64_t vpCtxPtr;
     float m00[16];
     float m40[16];
     float m80[16];
     float m200[16];
 };
 
-bool probeBuildPrologueSeh(uintptr_t base) {
+bool probeBuildPrologueSeh(uintptr_t base, size_t* outImageSize) {
     __try {
         auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
         auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
         size_t imgSz = nt->OptionalHeader.SizeOfImage;
+        if (outImageSize) *outImageSize = imgSz;
         if (kRvaEventHub + 8 > imgSz || kRvaMapMgr + 8 > imgSz || kRvaNormToWorldFn + 8 > imgSz) {
             return false;
         }
@@ -74,10 +78,20 @@ bool probeBuildPrologueSeh(uintptr_t base) {
     }
 }
 
+bool copyBlockSeh(uint64_t src, void* dst, size_t bytes) {
+    __try {
+        std::memcpy(dst, reinterpret_cast<const void*>(src), bytes);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool readLiveMapCamSeh(uintptr_t base, RawMapCapture* out) {
     std::memset(out, 0, sizeof(*out));
     __try {
         uint64_t mapMgr = *reinterpret_cast<const uint64_t*>(base + kRvaMapMgr);
+        out->mapMgrPtr = mapMgr;
         if (!ptrOk(mapMgr)) return false;
 
         uint8_t openByte = *reinterpret_cast<const uint8_t*>(mapMgr + kMapMgrOpenFlagOffset);
@@ -149,6 +163,8 @@ bool readLiveMapCamSeh(uintptr_t base, RawMapCapture* out) {
                         if (!consistent) return true;
 
                         out->foundCam = true;
+                        out->mapCamPtr = candCam;
+                        out->vpCtxPtr = vpCtx;
                         out->vpW = vpW;
                         out->vpH = vpH;
                         out->camCenterX = bCenter[0];
@@ -366,6 +382,7 @@ Mat4Col NativeMapCamReader::computeFullComposite(const Mat4Col& m00, const Mat4C
 void NativeMapCamReader::init(void* gameBase, uint32_t gameVersion) {
     m_base = reinterpret_cast<uintptr_t>(gameBase);
     m_verified = false;
+    m_loggedFirstOpen = false;
     m_syncBuf.clear();
     if (!m_base) {
         vh::log("NativeMapCam: getGameBase() returned null");
@@ -375,7 +392,9 @@ void NativeMapCamReader::init(void* gameBase, uint32_t gameVersion) {
         vh::log("NativeMapCam: game build %u is not supported (only %u): nothing is drawn on the map", gameVersion, kKnownGameBuild);
         return;
     }
-    m_verified = probeBuildPrologueSeh(m_base);
+    m_verified = probeBuildPrologueSeh(m_base, &m_imageSize);
+    vh::log("NativeMapCam: base=0x%llX size=0x%zX verified=%d (read-only, tear-free, latency-synced)",
+            static_cast<unsigned long long>(m_base), m_imageSize, m_verified ? 1 : 0);
 }
 
 bool NativeMapCamReader::poll(NativeMapSnapshot& out) {
@@ -386,6 +405,8 @@ bool NativeMapCamReader::poll(NativeMapSnapshot& out) {
     RawMapCapture raw{};
     const bool captured = readLiveMapCamSeh(m_base, &raw);
     out.mapMgrOpen = raw.mapMgrOpen;
+    m_lastMgr = raw.mapMgrOpen ? raw.mapMgrPtr : 0;
+    m_lastCam = raw.foundCam ? raw.mapCamPtr : 0;
     if (!captured) return false;
     if (!raw.foundCam) return true;
 
@@ -410,7 +431,24 @@ bool NativeMapCamReader::poll(NativeMapSnapshot& out) {
     out.openingAnim = raw.openingAnim;
     out.fullComposite = computeFullComposite(m00, m40, m80, m200);
     out.active = true;
+
+    if (!m_loggedFirstOpen) {
+        m_loggedFirstOpen = true;
+        float cnx = 0.0f, cny = 0.0f;
+        bool projOk = out.projectWorldToNorm(out.camCenterX, out.camCenterY, out.zPlane, cnx, cny);
+        vh::log("NativeMapCam OPEN: mapMgr=0x%llX mapCam=0x%llX vpCtx=0x%llX vp=%.0fx%.0f center=(%.1f,%.1f,z=%.1f) zoom=%.3f projCenter=(%.3f,%.3f) ok=%d",
+                static_cast<unsigned long long>(raw.mapMgrPtr),
+                static_cast<unsigned long long>(raw.mapCamPtr),
+                static_cast<unsigned long long>(raw.vpCtxPtr),
+                out.vpW, out.vpH, out.camCenterX, out.camCenterY, out.zPlane, out.camZoom,
+                cnx, cny, projOk ? 1 : 0);
+    }
     return true;
+}
+
+bool NativeMapCamReader::readObjects(void* camOut, void* mgrOut, size_t bytes) const {
+    if (!ptrOk(m_lastCam) || !ptrOk(m_lastMgr)) return false;
+    return copyBlockSeh(m_lastCam, camOut, bytes) && copyBlockSeh(m_lastMgr, mgrOut, bytes);
 }
 
 int AutoSyncDelay::target(double frameSec, bool frameGen) {

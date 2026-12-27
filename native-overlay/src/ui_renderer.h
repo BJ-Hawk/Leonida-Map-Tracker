@@ -16,6 +16,7 @@ public:
     bool init(ID2D1Factory1* d2dFactory, ID2D1DeviceContext* dc);
     void shutdown();
     void updateLiveHits(OverlayAppState& st, float w, float h, bool force);
+    static std::wstring nativeMapBannerText(const OverlayAppState& st);
 
     void render(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons,
                 const PlayerTelemetry& tel, float viewW, float viewH);
@@ -35,6 +36,7 @@ private:
     void renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons,
                            const PlayerTelemetry& tel);
     void renderSetup(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons);
+    float textHeight(const std::wstring& text, IDWriteTextFormat* font, float width) const;
     void renderDetailCard(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons,
                           const PlayerTelemetry& tel);
     // The mod's icons on the game's minimap (minimap_mode=mod), in its frame on screen

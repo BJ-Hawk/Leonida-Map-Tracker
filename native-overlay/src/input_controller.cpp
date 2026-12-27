@@ -22,12 +22,6 @@ const wchar_t* tr(const OverlayAppState& st, const char* key) {
 
 constexpr float kRowH = 31.0f;
 
-const wchar_t* kQuickSearchTagsZh[5] = {
-    L"收藏卡", L"火烈鸟", L"改款武器", L"藏身处", L"出众载具"
-};
-const wchar_t* kQuickSearchTagsEn[5] = {
-    L"Card", L"Mural", L"Stunt", L"Safehouse", L"ATM"
-};
 }  // namespace
 
 bool windowsCursorUsable(bool showing, bool hasPicture, const RECT& clip) {
@@ -93,7 +87,8 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
 bool RaisedSpotCache::matches(const OverlayAppState& st) const {
     const auto& map = st.nativeMap;
     return m_owner == &st && m_revision == st.gameBlipRevision &&
-           m_sx == st.mouseX && m_sy == st.mouseY && m_viewW == st.viewW && m_viewH == st.viewH &&
+           m_sx == st.mouseX && m_sy == st.mouseY + st.pausePinLift() &&
+           m_viewW == st.viewW && m_viewH == st.viewH &&
            m_map.active == map.active && m_map.zPlane == map.zPlane &&
            m_map.vpW == map.vpW && m_map.vpH == map.vpH && m_map.fullComposite.equals(map.fullComposite);
 }
@@ -104,11 +99,11 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float& height) {
         m_revision = st.gameBlipRevision;
         m_map = st.nativeMap;
         m_sx = st.mouseX;
-        m_sy = st.mouseY;
+        m_sy = st.mouseY + st.pausePinLift();
         m_viewW = st.viewW;
         m_viewH = st.viewH;
         m_height = 0;
-        m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy + st.pausePinLift(), st.gameBlipSpots,
+        m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy, st.gameBlipSpots,
                                 30.0f, 150.0f, 18.0f, &m_height);
     }
     height = m_height;
@@ -117,7 +112,7 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float& height) {
 
 MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
                                                MarkerRef currentHover) const {
-    if (!st.cfg.overlayEnabled || st.mapMask.contains(sx, sy)) return {};
+    if (!st.cfg.overlayEnabled) return {};
     MarkerRef best{};
     float bestD2 = radiusDip * radiusDip;
     const float releaseRadius = radiusDip + 4.0f;
@@ -127,7 +122,7 @@ MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float
         float dy = pin.sy - sy;
         float d2 = dx * dx + dy * dy;
         // The hit list belongs to the last draw. A panel can cover a pin before the next draw.
-        if (d2 >= releaseRadius * releaseRadius || st.mapMask.contains(pin.sx, pin.sy)) continue;
+        if (d2 >= releaseRadius * releaseRadius) continue;
         if (st.hidingCollected() && st.data.isCollected(pin.ref)) continue;
         if (pin.ref == currentHover && d2 < hoverD2) hoverD2 = d2;
         if (d2 < bestD2) {
@@ -739,6 +734,7 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
             st.listCursor = 0;
             break;
         case BTN_SRC_GAMERSKY:
+            if (!st.cfg.sourceChoice()) break;  // its key: nothing to choose
             st.endProgressFocus();
             st.cfg.source = MapSource::Gamersky;
             st.searchDirty = true;
@@ -755,6 +751,7 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
             st.showToast(tr(st, "input.data_source_mapgenie_en"));
             break;
         case BTN_SRC_BOTH:
+            if (!st.cfg.sourceChoice()) break;
             st.endProgressFocus();
             st.cfg.source = MapSource::Both;
             st.searchDirty = true;
@@ -813,9 +810,7 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
         case BTN_QUICK_TAG_2:
         case BTN_QUICK_TAG_3:
         case BTN_QUICK_TAG_4: {
-            int idx = btnId - BTN_QUICK_TAG_0;
-            bool useEnTags = (st.cfg.source == MapSource::MapGenie) || (st.cfg.source == MapSource::Both && !st.cfg.isChinese());
-            st.searchW = useEnTags ? kQuickSearchTagsEn[idx] : kQuickSearchTagsZh[idx];
+            st.searchW = st.quickTagTerm(btnId - BTN_QUICK_TAG_0);
             st.searchDirty = true;
             st.listScroll = 0.0f;
             st.listCursor = 0;
@@ -1276,6 +1271,12 @@ void updatePinFade(OverlayAppState& st, double dt) {
     st.pinFade = target < st.pinFade ? std::max(target, st.pinFade - step) : std::min(target, st.pinFade + step * 2.0f);
 }
 
+bool InputController::takeLocalMenuKey(const OverlayAppState& st, const PlayerTelemetry& tel) {
+    if (!m_waysMenu.take(KeyWays::Own, st.animTime)) return false;
+    if (st.viseFound && st.nativeMap.active) m_mapMenuTick = tel.tickCount;
+    return true;
+}
+
 void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, const PlayerTelemetry& tel,
                                   HWND gameHwnd, float dpi, double dt) {
     st.animTime += dt;
@@ -1287,24 +1288,16 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         st.detailScroll = 0.0f;
         hoverCovered = true;
     }
-    if (st.mapMaskChanged) {
-        st.mapMaskChanged = false;
-        if (st.hoveredMarker.valid() && (st.mapMask.contains(st.mouseX, st.mouseY) ||
-            std::any_of(st.visiblePins.begin(), st.visiblePins.end(), [&](const ProjectedPin& pin) {
-                return pin.ref == st.hoveredMarker && st.mapMask.contains(pin.sx, pin.sy);
-            }))) {
-            hoverCovered = true;
-            st.hoveredMarker = {};
-            st.detailScroll = 0.0f;
-        }
-    }
 
     // 1. Handle keyboard requests queued from ViceHook keyboard handler
-    if (bridge.toggleMenuRequested.exchange(false) &&
+    // VISE queues map key presses until scripts resume. Drain copies of a key we already
+    // handled locally through the first resumed tick, even if the overlay skipped frames.
+    if (bridge.toggleMenuRequested.exchange(false) && !m_mapMenuTick &&
         m_waysMenu.take(KeyWays::ViceHook, st.animTime)) {
         if (st.menuOpen) finishSetup(st);
         if (m_onToggleMenu) m_onToggleMenu(!st.menuOpen);
     }
+    if (m_mapMenuTick && tel.tickCount > *m_mapMenuTick + 1) m_mapMenuTick.reset();
     // Only on the map, as the route key: under VISE a press made on the map comes through ViceHook again once the
     // map has closed, and would hide the markers the overlay's own reading had just shown. While playing, the
     // overlay reads the key itself.
@@ -1388,6 +1381,11 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         } else if (pointer == MapPointer::GameCursor) {
             st.mouseX = gx;
             st.mouseY = gy;
+            if (!m_steeredLogged) {
+                m_steeredLogged = true;
+                vh::log("Map cursor: Windows' cursor is hidden or held, the game's own is followed (%.0f, %.0f of %.0fx%.0f)",
+                        st.nativeMap.cursorX, st.nativeMap.cursorY, st.nativeMap.vpW, st.nativeMap.vpH);
+            }
         } else {
             POINT pt = screen;
             if (haveMouse && ScreenToClient(gameHwnd, &pt)) {
@@ -1395,14 +1393,24 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
                 st.mouseY = static_cast<float>(pt.y) * (96.0f / dpi);
             }
         }
+        if (m_padSelector != m_padSelectorLogged) {
+            m_padSelectorLogged = m_padSelector;
+            vh::log("Map pointer: %s (selector at %.0f, %.0f of the view %.0fx%.0f, game cursor %.0f, %.0f, steered=%d)",
+                    m_padSelector ? "the controller's selector" : "the mouse", st.mouseX, st.mouseY, st.viewW, st.viewH,
+                    st.nativeMap.cursorX, st.nativeMap.cursorY, steered ? 1 : 0);
+        }
         MarkerRef picked = pickProjectedPinNear(st, st.mouseX, st.mouseY, pickRadius, st.hoveredMarker);
         // The selector on a blip the game lifted off the mod's pin: the card of that pin
-        const bool covered = hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY);
-        if (!covered && !picked.valid()) {
+        if (!hoverCovered && !picked.valid()) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
             const int spot = m_raisedSpot.pick(st, height);
             if (spot >= 0 && st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
                 picked = pickProjectedPinNear(st, gx2, gy2, 10.0f, st.hoveredMarker);
+                if (picked.valid() && !m_raisedLogged) {
+                    m_raisedLogged = true;
+                    vh::log("Map pointer: the pointer is on a blip the game drew %.0f m above its pin (%.0f, %.0f, pin at %.0f, %.0f)",
+                            height, st.mouseX, st.mouseY, gx2, gy2);
+                }
             }
         }
         if (picked != st.hoveredMarker) {
@@ -1417,7 +1425,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         if (mouseMoved) st.mapPadInUse = false;
         else if (buttons != 0 || m_padSelector) st.mapPadInUse = true;
         const MapPadAction act = m_mapPadHold.update(buttons, st.cfg.mapPadCollect, st.cfg.mapPadTeleport,
-                                                     !covered && st.activeDetailMarker().valid(), dt);
+                                                     !hoverCovered && st.activeDetailMarker().valid(), dt);
         if (act == MapPadAction::Collect) {
             vh::log("Map pad: %s held, found", mapPadButtonName(st.cfg.mapPadCollect));
             performQuickCollect(st);
@@ -1436,9 +1444,9 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         st.pointerStillSec = 0.0;
     }
 
-    // Resolve queued actions against this frame's pointer. A panel must not let a
+    // Resolve queued actions against this frame's pointer. A hidden pin must not let a
     // key act on the previous hover or fall through to a previously pinned card.
-    const bool covered = st.nativeMap.active && (hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY));
+    const bool covered = st.nativeMap.active && hoverCovered;
     if (bridge.quickCollectRequested.exchange(false) && st.nativeMap.active && !st.menuOpen &&
         m_waysCollect.take(KeyWays::ViceHook, st.animTime) && !covered) {
         performQuickCollect(st);
@@ -1457,7 +1465,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         auto keyEdge = [](UINT vk, KeyPress& key) -> bool {
             return key.pressed(vk != 0 && (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0);
         };
-        if (keyEdge(st.cfg.menuKey, m_prevMenuKey) && m_waysMenu.take(KeyWays::Own, st.animTime)) {
+        if (keyEdge(st.cfg.menuKey, m_prevMenuKey) && takeLocalMenuKey(st, tel)) {
             if (m_onToggleMenu) m_onToggleMenu(true);
         }
         if (keyEdge(st.cfg.overlayToggleKey, m_prevOverlayKey) && m_waysOverlay.take(KeyWays::Own, st.animTime)) {
@@ -1512,6 +1520,10 @@ void InputController::captureKey(OverlayAppState& st, UINT vk) {
         default:
             for (int i = 0; i < kKeyActions; ++i) {
                 if (i == st.keyCapture || st.cfg.key(static_cast<KeyAction>(i)) != vk) continue;
+                if (static_cast<KeyAction>(i) == KeyAction::Source && !st.cfg.sourceChoice()) {  // not in the list: given up
+                    st.cfg.setKey(KeyAction::Source, 0);
+                    continue;
+                }
                 st.showToast(tr(st, "input.key_used"), 4.0);
                 return;
             }
@@ -1609,7 +1621,6 @@ void InputController::onLButtonDown(OverlayAppState& st, SharedBridge& bridge, c
     }
 
     if (st.nativeMap.active) {
-        if (st.mapMask.contains(x, y)) return;
         MarkerRef picked = pickProjectedPinNear(st, x, y, 22.0f);
         if (picked.valid()) {
             st.pinnedMarker = picked;
@@ -1639,7 +1650,7 @@ void InputController::onMouseWheel(OverlayAppState& st, float x, float y, int de
     float notches = static_cast<float>(delta) / 120.0f;
 
     if (st.activeDetailMarker().valid() && ptInRect(st.detailRect, x, y)) {
-        st.detailScroll = std::max(0.0f, st.detailScroll - notches * 44.0f);
+        st.detailScroll = std::clamp(st.detailScroll - notches * 44.0f, 0.0f, st.detailMaxScroll);
         return;
     }
     if (ptInRect(st.menuRect, x, y)) {
@@ -1718,7 +1729,7 @@ void InputController::onKeyDown(OverlayAppState& st, SharedBridge& bridge, const
     }
 
     if (vk == VK_ESCAPE || (st.cfg.menuKey != 0 && vk == st.cfg.menuKey)) {
-        if (vk != VK_ESCAPE && !m_waysMenu.take(KeyWays::Own, st.animTime)) return;
+        if (vk != VK_ESCAPE && !takeLocalMenuKey(st, tel)) return;
         if (m_onToggleMenu) m_onToggleMenu(false);
         return;
     }

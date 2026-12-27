@@ -274,6 +274,33 @@ private:
     std::unordered_map<uint32_t, std::string> m_keys;
 };
 
+// One line of data/stat_probe.txt (research, stat_probe=1): "<label> <int|bool> <base 0xHEX> <qualifier 0xHEX>
+// [<owner 0xHEX>]", written by scripts/make_stat_probe.py. Without an owner, 0 and story000 are both tried.
+// False for comments, blank or malformed lines.
+struct StatProbeEntry {
+    std::string label;
+    bool isBool = false;
+    uint32_t base = 0;
+    uint32_t qualifier = 0;
+    uint32_t owner = 0;
+    bool hasOwner = false;
+};
+bool parseStatProbeLine(const std::string& line, StatProbeEntry& out);
+// The label without its last ".<8 hex digits>" part, to sum results per family ("stunt.jump");
+// the first two parts of an activity's label ("act.drone_route").
+std::string statProbeGroup(const std::string& label);
+
+// Research: the activities ("act.…") are read again while playing, to see what a race or a round changes.
+class StatWatch {
+public:
+    static bool watched(const std::string& label) { return label.rfind("act.", 0) == 0; }
+    // True when this statistic was read before with another value, given in before.
+    bool changed(size_t index, int value, int& before);
+
+private:
+    std::unordered_map<size_t, int> m_last;
+};
+
 // Turns hashes the game reports as found into progress keys: one key per plain item, the keys
 // of a set once all its members have been seen, the learnt marker of a 'p' item, every marker of
 // a pool once the game reports all of it ('p' pools with as many ids as markers, or an 'n'

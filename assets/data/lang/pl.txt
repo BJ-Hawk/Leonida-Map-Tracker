@@ -145,6 +145,7 @@ ui.merged = Razem
 ui.minimap_blips_nearest_uncollected = Ikony na minimapie (najbliższe niezebrane)
 ui.motion_sync_delay = Opóźnienie mapy ([ / ])
 ui.native_map_marker_overlay = Znaczniki na mapie gry
+ui.pause_map_hidden = Ukryte przez limit gry
 ui.pause_map_markers = Znaczniki na mapie pauzy
 ui.pause_map_markers.game = Gra
 ui.pause_map_markers.overlay = Nakładka

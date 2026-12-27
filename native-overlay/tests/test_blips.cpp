@@ -276,11 +276,13 @@ struct alignas(16) TestLocation {
         auto* self = this;
         std::memcpy(slot + 0xB0, &self, sizeof(self));
         xy = lmap::LiveMapPin::load(slot + 0xD0);
+        std::memcpy(slot + 0xD8, &z, sizeof(z));
     }
 
-    void refresh(uint8_t* slot) const {
+    void refresh(uint8_t* slot, float expectedZ = 42.f) const {
         std::memcpy(slot + 0xD0, &xy, sizeof(xy));
-        CHECK(table == fixedTable && tag == 0x168 && z == 42.f && w == 0.f);
+        std::memcpy(slot + 0xD8, &z, sizeof(z));
+        CHECK(table == fixedTable && tag == 0x168 && z == expectedZ && w == 0.f);
     }
 };
 
@@ -377,6 +379,7 @@ void checkFilterSwap() {
     std::memcpy(header, &pool.slots, 8);
     std::memcpy(header + 0x28, &pool.flags, 8);
     VariantApi api;
+    api.first = 224; // Other mods have already used the reserved share.
     ArtApi::instance = &api;
     lmap::ViseMapIcons bank;
     CHECK(bank.attachTo(ArtApi::attach, VariantApi::add));
@@ -391,8 +394,19 @@ void checkFilterSwap() {
     const auto art = bank.categoryArt("home");
     CHECK(style && art);
     while (bank.pendingArtwork()) CHECK(bank.preparePicture());
-    CHECK(bank.namesUsed() == 1 && !bank.limited() && bank.readyPictures() == 2016);
-    CHECK(bank.readyDesigns(81) == 81 && bank.readyDesigns() == 96);
+    CHECK(bank.namesUsed() == 1 && !bank.limited() && bank.readyPictures() == 1824);
+    CHECK(api.calls == 1824 && api.calls + api.first == lmap::ViseMapIcons::kVariantCapacity);
+    CHECK(bank.readyDesigns(93) == 93 && bank.readyDesigns() == 96);
+    for (const auto& entry : catalog) {
+        const auto pictures = bank.categoryArt(entry.first);
+        CHECK(pictures);
+        for (int sheet = 0; sheet < lmap::IconFamily::sheets; ++sheet) {
+            for (int index = 0; index < lmap::PinArt::count; ++index) {
+                const bool expected = index < 2 || index == 6 || (index == 7 && sheet == family->initial);
+                CHECK(bool(pictures->pictureFor(sheet, index).record) == expected);
+            }
+        }
+    }
     alignas(16) uint8_t original[0x70]{};
     const auto record = reinterpret_cast<uintptr_t>(original);
     const uint32_t revisionKey = 0x4D535092;
@@ -420,7 +434,7 @@ void checkFilterSwap() {
         std::memcpy(p + 0xE0, &record, 8);
         std::memcpy(p + 0x100, &art->baseKey, 4);
         locations[i].attach(p);
-        auto pin = Pin::pending(style, x, y, 1);
+        auto pin = Pin::pending(style, x, y, 1, 42.f);
         pin.art = art;
         CHECK(bank.claimLabel(i+1, "Original"));
         tracker.track(idAtHome, i + 99, {x,y,42}, h, 0, style, pin, i+1, "Original", spare);
@@ -432,6 +446,7 @@ void checkFilterSwap() {
     }
     const auto before = api.calls;
     lmap::MapPinView view{true, -1.66, -1.56, 1, true, 0, 4, false, true};
+    view.mapZ = -.3921557f;
     auto select = [&](const auto& filter, size_t expected) {
         size_t skipped = 0;
         CHECK(tracker.present(pool, view, skipped, done, {2}, nullptr, &filter, &choices) == count && !skipped);
@@ -455,6 +470,7 @@ void checkFilterSwap() {
     };
     select(home, first);
     select(other, second);
+    for (const auto& loc : locations) CHECK(loc.z == *view.mapZ);
     view.fade = 3;
     view.showCollected = false;
     select(other, 1700);
@@ -555,8 +571,10 @@ void checkFilterSwap() {
     pan(-10, 3000, true);
     CHECK(wanted == wide);
     view.visible = false;
+    view.mapZ.reset();
     size_t missed = 0;
     CHECK(tracker.present(pool, view, missed, done, {2}, nullptr, &wanted, &choices) == count && !missed);
+    for (const auto& loc : locations) CHECK(loc.z == 42.f);
     const auto radar = tracker.gamePins();
     CHECK(radar.size() == 1 && radar.front().markerId == 2 && api.labels.at(3) == "Original");
     std::puts("[PASS] Combined 2255 markers, native-only pan/zoom, full viewport, live title reuse and radar restore");
@@ -569,7 +587,7 @@ void checkOffsetRefresh(const lmap::LiveMapPool& pool, uint32_t style, TestLocat
     using Pin = lmap::LiveMapPin;
     constexpr float x = .25f, y = -5000.5f;
     lmap::BlipTracker single;
-    single.track(111, 77, {x, y, 42}, 1, 0, style, Pin::pending(style, x, y, .78f));
+    single.track(111, 77, {x, y, 42}, 1, 0, style, Pin::pending(style, x, y, .78f, 42.f));
     lmap::MapPinView view{true, 0, 0, .78f};
     view.pauseMap = true;
     size_t skipped = 0;
@@ -587,11 +605,61 @@ void checkOffsetRefresh(const lmap::LiveMapPool& pool, uint32_t style, TestLocat
     std::puts("[PASS] Two 10 m edits and reset survive game refresh without another view change or script tick");
 }
 
+void checkMapHeight(const lmap::LiveMapPool& pool, uint32_t style, TestLocation& location) {
+    using Pin = lmap::LiveMapPin;
+    float x = .25f, y = -5000.5f;
+    auto* p = pool.slots;
+    auto pin = Pin::pending(style, x, y, .78f, location.z);
+    lmap::MapPinView view{true, 0, 0, .78f};
+    view.pauseMap = true;
+    lmap::NativeMapSnapshot cam;
+    cam.active = true;
+    auto& m = cam.fullComposite.c;
+    m[0][0] = m[1][1] = m[3][3] = 1;
+    m[3][0] = 800; m[3][1] = 5500;
+    m[2][1] = -4; m[2][3] = -.00025f;
+    const auto xy = location.xy;
+    const auto originalZ = location.z;
+    const auto cached = [&] { return std::bit_cast<float>(Pin::heightBits(p + 0xD0)); };
+    for (float plane : {-.3921557f, 16.f, 0.f}) {
+        cam.zPlane = plane;
+        view.mapZ = cam.zPlane;
+        CHECK(pin.update(pool, 1, x, y, view));
+        CHECK(location.z == plane && cached() == plane && location.xy == xy);
+        location.refresh(p, plane);
+        float sx, sy, u, v;
+        CHECK(cam.projectWorldToDip(x, y, cam.vpW, cam.vpH, sx, sy));
+        CHECK(cam.projectWorldToNorm(x, y, cached(), u, v));
+        CHECK(u * cam.vpW == sx && v * cam.vpH == sy);
+    }
+    // Neither a changed source nor a changed display may be overwritten.
+    view.dx = 10;
+    for (float plane : {0.f, 3.f}) {
+        view.mapZ = plane;
+        location.z = 8.f;
+        CHECK(!pin.update(pool, 1, x, y, view) && location.z == 8.f && cached() == 0.f);
+        location.z = 0.f;
+        const float other = 9.f;
+        std::memcpy(p + 0xD8, &other, sizeof(other));
+        CHECK(!pin.update(pool, 1, x, y, view) && location.z == 0.f && cached() == other);
+        CHECK(location.xy == xy && Pin::load(p + 0xD0) == xy);
+        location.refresh(p, 0.f);
+    }
+    view.dx = 0;
+    view.mapZ = std::numeric_limits<float>::infinity();
+    CHECK(!pin.update(pool, 1, x, y, view) && cached() == 0.f);
+    view.mapZ.reset();
+    view.pauseMap = false;
+    CHECK(pin.update(pool, 1, x, y, view));
+    CHECK(location.z == originalZ && cached() == originalZ && location.xy == xy);
+    std::puts("[PASS] Tilted Game icons use Overlay's world height and restore the radar altitude");
+}
+
 void checkLocationGuards(const lmap::LiveMapPool& pool, uint32_t style, TestLocation& location) {
     using Pin = lmap::LiveMapPin;
     float x = .25f, y = -5000.5f;
     const auto initial = Pin::bits(x, y);
-    auto pin = Pin::pending(style, x, y, .78f);
+    auto pin = Pin::pending(style, x, y, .78f, 42.f);
     auto* p = pool.slots;
     lmap::MapPinView view{true, 10, -10, 1};
     const auto rejectMove = [&] {
@@ -607,7 +675,7 @@ void checkLocationGuards(const lmap::LiveMapPool& pool, uint32_t style, TestLoca
     rejectMove();
     CHECK(!pin.slot);
     location.xy = initial;
-    CHECK(pin.bind(pool, 1, style, x, y, x, y, .78f));
+    CHECK(pin.bind(pool, 1, style, x, y, x, y, .78f, 42.f));
     location.table ^= 8;
     rejectMove();
     location.table = TestLocation::fixedTable;
@@ -639,7 +707,7 @@ void checkHiddenTarget(const lmap::LiveMapPool& pool, uint32_t style, const Test
     constexpr int handle = 1;
     const vh::Vector3 add{.25f, -5000.5f, 42};
     auto* p = pool.slots;
-    auto pin = Pin::pending(style, add.x, add.y, .78f);
+    auto pin = Pin::pending(style, add.x, add.y, .78f, 42.f);
     auto pos = add;
     lmap::MapPinView view{false, 0, 0, .78f};
     view.pauseMap = true;
@@ -734,7 +802,7 @@ void checkCollectedPin(const lmap::LiveMapPool& pool, uint32_t style) {
     CHECK(Pin::validBase(normal, 1) && !Pin::validBase(normal + 1, 1) && !Pin::validBase(normal, 257));
     art->initial = 4;
     lmap::BlipTracker single;
-    auto live = Pin::pending(style, .25, -5000.5, .78f);
+    auto live = Pin::pending(style, .25, -5000.5, .78f, 42.f);
     live.art = art;
     single.track(marker, 22, {.25f, -5000.5f, 42}, handle, 0, style, live);
     lmap::MapPinView view{true, 0, 0, .78f, true, 0, 4};
@@ -928,14 +996,15 @@ int main() {
             std::memcpy(p + 0xE8, &scale, 8);
             locations[i].attach(p);
             Pin pin;
-            CHECK(!pin.bind(pool, h, style + 1, x, y, x, y, .78f));
-            CHECK(!pin.bind(pool, h, style, x + 1, y, x, y, .78f));
-            CHECK(pin.bind(pool, h, style, x, y, x, y, .78f));
+            CHECK(!pin.bind(pool, h, style + 1, x, y, x, y, .78f, 42.f));
+            CHECK(!pin.bind(pool, h, style, x + 1, y, x, y, .78f, 42.f));
+            CHECK(pin.bind(pool, h, style, x, y, x, y, .78f, 42.f));
             tracker.track(i, i + 99, {x, y, 42}, h, 0, style, pin);
             targets.push_back(target(i, i + 99));
         }
         const auto initial = slots;
         checkOffsetRefresh(pool, style, locations.front());
+        checkMapHeight(pool, style, locations.front());
         checkLocationGuards(pool, style, locations.front());
         checkHiddenTarget(pool, style, locations.front());
         std::memcpy(slotsPtr, initial.data(), Pool::stride);
@@ -944,7 +1013,7 @@ int main() {
         std::memcpy(slotsPtr, initial.data(), Pool::stride);
         CHECK(initial == slots);
         {
-            Pin late = Pin::pending(style, .25, -5000.5, .78f);
+            Pin late = Pin::pending(style, .25, -5000.5, .78f, 42.f);
             float x = .25f, y = -5000.5f;
             slots[0x114] = 0;
             CHECK(!late.update(pool, 1, x, y, {false, 0, 0, .78f}) && !late.slot);
@@ -1138,7 +1207,7 @@ int main() {
         CHECK(radar.reserve() == 660 && radar.allowance(0) == 1903 && demand.worldAllowance.load() == 2013);
         const auto full = demand.liveBudget(PinPool::World, retained, 1994);
         CHECK(full.reserve() == 550 && demand.worldAllowance.load() == 2013);
-        for (size_t wanted : {0u, 5u, 261u, 1994u, 2013u, 9014u})
+        for (size_t wanted : {0u, 5u, 261u, 1994u, 2013u, 5007u, 9659u})
             CHECK(full.fit(std::vector<Target>(wanted), 1994, false) == std::min<size_t>(wanted, 2013));
         CHECK(demand.liveBudget(PinPool::Radar, {3300, 745}, 5).allowance(5) == 1900);
         CHECK(demand.worldAllowance.load() == 2010);

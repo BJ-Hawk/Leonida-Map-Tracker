@@ -1,6 +1,7 @@
 #include "overlay_window.h"
 #include "blip_tracker.h"
 #include "blip_text.h"
+#include "gamersky_fold.h"
 #include "reshade.h"
 #include "game_build.h"
 #include "collect_notice.h"
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <unordered_map>
 
 namespace lmap {
@@ -31,55 +33,6 @@ struct FindGameCtx {
     HWND bestFallback = nullptr;
     LONG bestArea = 0;
 };
-
-#ifdef _WIN32
-static bool canSamplePauseRail(HWND game, RECT& cr) {
-    DWORD pid = 0;
-    return game && GetForegroundWindow() == game && GetWindowThreadProcessId(game, &pid) &&
-           pid == GetCurrentProcessId() && GetClientRect(game, &cr) && cr.bottom >= 270;
-}
-#endif
-
-// The pause-map camera does not report the filter list's width. Inspect only
-// the left edge of our foreground game client while that map is open. No
-// desktop DC, layered windows, retained frames or disk capture.
-static PauseRail samplePauseRail(HWND game) {
-#ifdef _WIN32
-    RECT cr{};
-    if (!canSamplePauseRail(game, cr)) return {};
-    constexpr int w = PauseRail::width, h = PauseRail::height;
-    const int sw = MulDiv(cr.bottom, w * PauseRail::step, 1080);
-    const int sh = MulDiv(cr.bottom, h * PauseRail::step, 1080);
-    if (cr.right < sw) return {};
-    HDC src = GetDC(game);
-    if (!src) return {};
-    HDC dst = CreateCompatibleDC(src);
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = w;
-    info.bmiHeader.biHeight = -h;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-    void* bits = nullptr;
-    HBITMAP image = dst ? CreateDIBSection(dst, &info, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
-    PauseRail rail;
-    if (image) {
-        HGDIOBJ prev = SelectObject(dst, image);
-        if (prev && bits && StretchBlt(dst, 0, 0, w, h, src, 0, MulDiv(cr.bottom, PauseRail::top, 1080),
-                                       sw, sh, SRCCOPY) && GdiFlush()) {
-            rail = PauseRail::detect(static_cast<const uint32_t*>(bits));
-        }
-        if (prev) SelectObject(dst, prev);
-        DeleteObject(image);
-    }
-    if (dst) DeleteDC(dst);
-    ReleaseDC(game, src);
-    return rail;
-#else
-    return {};
-#endif
-}
 
 BOOL CALLBACK enumWindowsProc(HWND hwnd, LPARAM lParam) {
     auto* ctx = reinterpret_cast<FindGameCtx*>(lParam);
@@ -593,6 +546,7 @@ void OverlayWindow::threadMain() {
 
     m_state.data.loadAll(m_state.baseDir);
     m_state.data.applyMarkerLanguage(m_state.baseDir / "data", m_state.cfg.uiLanguage);
+    foldGamersky(m_state.data, m_state.cfg, m_state.iniPath, ProgressStore::now());
     GameItemMap gameItems;
     const bool hasGameItems = gameItems.load(m_state.baseDir / "data" / "game_items.txt");
     if (m_bridge) m_bridge->gameSyncEnabled.store(m_state.cfg.gameSync, std::memory_order_relaxed);
@@ -643,6 +597,17 @@ void OverlayWindow::threadMain() {
     std::unordered_map<std::string, std::pair<char, uint32_t>> itemOfKey;
     for (const auto& item : gameItems.items()) {
         if (item.kind == 'c' || item.kind == 'k' || item.kind == 'g') itemOfKey.emplace(item.progressKey, std::make_pair(item.kind, item.hash));
+    }
+    // Research (cursor_probe=2): while the map is open, five times a second, the floats of the map
+    // camera and map manager objects that changed, with the mouse position, to cursor_probe.txt
+    constexpr size_t kProbeBytes = 0x1000;
+    std::vector<float> probeCam(kProbeBytes / 4), probeMgr(kProbeBytes / 4), probePrevCam, probePrevMgr;
+    std::ofstream probeOut;
+    double probeNextSec = 0.0;
+    int probeLines = 0;
+    if (m_state.cfg.cursorProbe >= 2) {
+        probeOut.open(m_state.baseDir / "cursor_probe.txt", std::ios::trunc);
+        vh::log("Cursor probe: writing cursor_probe.txt while the map is open");
     }
     MinimapIconRules iconRules;
     if (!iconRules.load(m_state.baseDir / "data" / "minimap_icons.txt")) iconRules.loadDefaults();
@@ -698,9 +663,14 @@ void OverlayWindow::threadMain() {
 
     auto lastTime = std::chrono::steady_clock::now();
     MapProjectionExtent projectionExtent;
+    bool mapCursorLogged = false;  // for this opening of the map
+    int mapCursorLines = 0;
+    float loggedProjectionW = 0.0f, loggedProjectionH = 0.0f;
     MSG msg{};
     // Between two looks at a still map. A plain Sleep can last 16 ms: the first frame of a move would be late
     HANDLE shortWait = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    long drawn = 0, leftAsIs = 0;
+    int drawLogs = 0;
     UpdateCheck updates;
     bool updatesAsked = false, updateTold = false;
     bool settingsTold = !m_state.cfg.unread && !m_state.cfg.unreadable;  // the .ini held or unreadable: said once
@@ -713,12 +683,15 @@ void OverlayWindow::threadMain() {
     bool wasOverlayOpen = false;
     AutoSyncDelay autoSync;
     bool frameGen = false;
+#ifdef LMAP_RESEARCH
+    double radarProbeSec = 0.0;
+#endif
     uint64_t lastTick = 0;
     double lastTickSec = 0.0;
+#ifdef LMAP_RESEARCH
+    int radarProbes = 0;
+#endif
     double frameGenCheckSec = 0.0;
-    double nextRailSample = 0.0;
-    PauseRail rail, previousSample;
-    float maskW = 0, maskH = 0;
 
     // Less and less often, up to a minute: a system that cannot show the overlay would make a device each time for nothing
     constexpr double kGraphicsWaitSec = 2.0, kGraphicsMaxWaitSec = 60.0;
@@ -966,40 +939,31 @@ void OverlayWindow::threadMain() {
         syncToGameWindow();
         PlayerTelemetry tel = m_bridge ? m_bridge->readTelemetry() : PlayerTelemetry{};
 
-        // Use the very same DIPs as drawing and picking, including after a
-        // monitor, DPI or interface size change. Never crop the projection.
-        const bool maskActive = m_state.liveWorld && m_state.nativeMap.active && m_state.cfg.overlayEnabled && m_visible;
-        const float nextW = maskActive ? m_width * (96.0f / uiDpi()) : 0.0f;
-        const float nextH = maskActive ? m_height * (96.0f / uiDpi()) : 0.0f;
-        const bool resetMask = nextW != maskW || nextH != maskH;
-        const auto oldRail = rail;
-        if (resetMask) {
-            rail = previousSample = {};
-            nextRailSample = 0.0;
-        }
-        // The game clips native icons itself. Only read the left panel back
-        // when it can affect the pointer, a district label or a pinned arrow.
-        const bool nearRail = m_state.mouseX <= maskH * (PauseRail::width * PauseRail::step + 36) / 1080.f;
-        const bool needRail = !m_state.nativeOnly() || nearRail || m_state.liveDrawDistricts ||
-                              m_state.pinnedMarker.valid();
-        if (maskActive && needRail && !m_state.menuOpen && !tel.screenFadedOut &&
-            nowSec >= nextRailSample) {
-            nextRailSample = nowSec + 0.1;
-            const auto sample = samplePauseRail(m_gameHwnd);
-            // Cover expansion immediately. Confirm shrinkage on two reads
-            // so that a marker or a brief missing surface cannot reveal pins.
-            if (sample.right >= rail.right || sample.right == previousSample.right) rail.right = sample.right;
-            if (sample.bottom >= rail.bottom || sample.bottom == previousSample.bottom) rail.bottom = sample.bottom;
-            previousSample = sample;
-        }
-        if (resetMask || rail != oldRail) {
-            maskW = nextW;
-            maskH = nextH;
-            m_state.updatePauseMask(maskW, maskH, rail);
-            m_redraw.reset();
+        const bool liveHitsEligible = m_state.liveWorld && m_state.nativeMap.active && m_state.cfg.overlayEnabled && m_visible;
+        const float nextW = liveHitsEligible ? m_width * (96.0f / uiDpi()) : 0.0f;
+        const float nextH = liveHitsEligible ? m_height * (96.0f / uiDpi()) : 0.0f;
+
+        const float cameraViewportW = m_state.nativeMap.vpW;
+        const float cameraViewportH = m_state.nativeMap.vpH;
+        projectionExtent.apply(m_state.nativeMap, m_width, m_height);
+        if ((m_state.nativeMap.vpW != cameraViewportW || m_state.nativeMap.vpH != cameraViewportH) &&
+            (loggedProjectionW != m_state.nativeMap.vpW || loggedProjectionH != m_state.nativeMap.vpH)) {
+            loggedProjectionW = m_state.nativeMap.vpW;
+            loggedProjectionH = m_state.nativeMap.vpH;
+            vh::log("NativeMapCam: projection %.0fx%.0f, camera viewport %.0fx%.0f, output client %dx%d, DPI %.0f",
+                    loggedProjectionW, loggedProjectionH, cameraViewportW, cameraViewportH, m_width, m_height, m_dpi);
         }
 
-        projectionExtent.apply(m_state.nativeMap, m_width, m_height);
+        // For reports about the mouse on the map: where the game has its own cursor, a moment after the map opens
+        if (!m_state.nativeMap.active) {
+            mapCursorLogged = false;
+        } else if (!mapCursorLogged && mapOpenSec > 1.5 && mapCursorLines < 10) {
+            mapCursorLogged = true;
+            ++mapCursorLines;
+            vh::log("Map cursor: the game has it at %.0f, %.0f of %.0fx%.0f, Windows' cursor %s",
+                    m_state.nativeMap.cursorX, m_state.nativeMap.cursorY, m_state.nativeMap.vpW, m_state.nativeMap.vpH,
+                    windowsCursorUsableNow() ? "can be followed" : "is hidden or held");
+        }
 
         // The game's minimap, only when the mod draws on it (not while the pause map is open)
         // The game's scripts stop in its pause menu: no new telemetry for a while means the HUD is hidden
@@ -1043,13 +1007,16 @@ void OverlayWindow::threadMain() {
         const auto& cfg = m_state.cfg;
         const auto radar = m_state.radarSelection(renderer);
         const bool customAlpha = fullMap && (m_state.nativeMap.inInterior || cfg.overlayOpacity != initialOpacity);
+        // The nearest pins still appear on the pause map when O hides the full layer.
+        // Keep their map position until the map closes. Radar selection stays independent.
         MapPinView view{fullMap,
-                              fullMap ? cfg.offsetWx : radar.dx, fullMap ? cfg.offsetWy : radar.dy,
+                              liveMapOpen ? cfg.offsetWx : radar.dx, liveMapOpen ? cfg.offsetWy : radar.dy,
                               fullMap ? cfg.iconScale : radar.scale,
                               fullMap && !m_state.hidingCollected(),
                               fullMap ? PinArt::fadeStep(m_state.pinFade) : 0,
                               cfg.iconAtlas(), customAlpha && !pinSelection.limited(),
                               liveMapOpen};
+        if (liveMapOpen) view.mapZ = m_state.nativeMap.zPlane;
         const bool progressChanged = m_state.liveWorld &&
             (!hadLiveWorld || lastCollection != m_state.data.collectionRevision);
         if (fullMap) {
@@ -1205,7 +1172,9 @@ void OverlayWindow::threadMain() {
             lastRenderer = renderer;
             minimapNextSec = 0.0;  // publish or retire immediately, including when O hides the overlay
         }
-        if (renderer == MinimapRenderer::Overlay && !m_state.nativeMap.active &&
+        // The probe also needs the radar camera when VISE draws the mod's icons.
+        const bool probeRadar = renderer == MinimapRenderer::GameWithIcons && cfg.overlayEnabled && cfg.cursorProbe > 0;
+        if ((renderer == MinimapRenderer::Overlay || probeRadar) && !m_state.nativeMap.active &&
             tel.valid && !tel.screenFadedOut && !tel.idleCam && !m_state.gamePaused) {
             MinimapSnapshot fresh;
             m_minimapCam.poll(tel.wx, tel.wy, tel.wz, fresh);
@@ -1224,13 +1193,98 @@ void OverlayWindow::threadMain() {
                 m_minimapSway.reset();
                 m_state.minimapSnap = fresh;
             }
+#ifdef LMAP_RESEARCH
+            // Research (cursor_probe=4): the minimap's turn at every read, to model how the HUD sways with it
+            if (m_state.cfg.cursorProbe >= 4 && fresh.active) {
+                static std::ofstream track;
+                static int trackLines = 0;
+                if (!track.is_open() && trackLines == 0) {
+                    std::error_code ec;
+                    std::filesystem::create_directories(m_state.baseDir / "minimap_probe", ec);
+                    track.open(m_state.baseDir / "minimap_probe" / "track.csv", std::ios::trunc);
+                }
+                if (track.is_open() && trackLines < 200000) {
+                    SYSTEMTIME lt{};
+                    GetLocalTime(&lt);
+                    const auto& c = fresh.fullComposite.c;
+                    char line[320];
+                    std::snprintf(line, sizeof(line),
+                                  "%02d:%02d:%02d.%03d,%.4f,%.5f,%.5f,%.2f,%.2f,%.4f,%.3f\n",
+                                  lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds, nowSec, c[0][0], c[0][1], tel.wx, tel.wy,
+                                  tel.camHeadingRad, tel.lookLR);
+                    track << line;
+                    if (++trackLines % 200 == 0) track.flush();
+                }
+            }
+            // Research (cursor_probe=3): the radar's viewport context every second, to find what says the HUD is hidden;
+            // 4: ten times a second, to find where the HUD moves the minimap while the camera turns
+            const bool fastProbe = m_state.cfg.cursorProbe >= 4;
+            if (m_state.cfg.cursorProbe >= 3 && m_state.minimapSnap.active && nowSec >= radarProbeSec &&
+                radarProbes < (fastProbe ? 1200 : 400)) {
+                radarProbeSec = nowSec + (fastProbe ? 0.1 : 1.0);
+                static std::vector<uint8_t> bytes(0x1AC00);
+                if (m_minimapCam.dumpViewport(bytes.data(), bytes.size())) {
+                    std::error_code ec;
+                    std::filesystem::create_directories(m_state.baseDir / "minimap_probe", ec);
+                    char name[64];
+                    std::snprintf(name, sizeof(name), fastProbe ? "%04d.bin" : "%03d.bin", radarProbes++);
+                    std::ofstream(m_state.baseDir / "minimap_probe" / name, std::ios::binary)
+                        .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                    if (fastProbe) {
+                        const bool first = radarProbes == 1;  // times.txt names the files of this run only
+                        SYSTEMTIME lt{};
+                        GetLocalTime(&lt);
+                        char when[32];
+                        std::snprintf(when, sizeof(when), "%02d:%02d:%02d.%03d", lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds);
+                        std::ofstream(m_state.baseDir / "minimap_probe" / "times.txt", first ? std::ios::trunc : std::ios::app)
+                            << name << " " << when << "\n";
+                    } else {
+                        vh::log("Minimap probe %s", name);
+                    }
+                }
+            }
+#endif
         } else {
             m_minimapDelay.clear();
             m_minimapSway.reset();  // or the minimap would jump when it comes back
             m_state.minimapSnap = MinimapSnapshot{};
         }
         if (m_bridge) {
-            m_bridge->minimapIcons.store(renderer == MinimapRenderer::Overlay, std::memory_order_relaxed);
+            m_bridge->minimapIcons.store(renderer == MinimapRenderer::Overlay || probeRadar, std::memory_order_relaxed);
+        }
+        if (probeOut.is_open() && probeLines < 3000 && nowSec >= probeNextSec) {
+            probeNextSec = nowSec + 0.2;
+            if (m_state.nativeMap.active && m_mapCam.readObjects(probeCam.data(), probeMgr.data(), kProbeBytes)) {
+                POINT mouse{};
+                GetCursorPos(&mouse);
+                if (m_gameHwnd) ScreenToClient(m_gameHwnd, &mouse);
+                char head[200];
+                std::snprintf(head, sizeof(head), "%.2f mouse=%ld,%ld center=%.2f,%.2f zoom=%.4f",
+                              nowSec, mouse.x, mouse.y, m_state.nativeMap.camCenterX, m_state.nativeMap.camCenterY,
+                              m_state.nativeMap.camZoom);
+                probeOut << head;
+                auto diff = [&](const char* tag, const std::vector<float>& cur, const std::vector<float>& prev) {
+                    for (size_t i = 0; i < cur.size(); ++i) {
+                        const float v = cur[i];
+                        if (!std::isfinite(v) || std::fabs(v) > 1.0e6f) continue;
+                        if (!prev.empty() && (prev[i] == v || (!std::isfinite(prev[i])))) continue;
+                        if (prev.empty() && (v == 0.0f || std::fabs(v) < 1.0e-6f)) continue;
+                        char item[48];
+                        std::snprintf(item, sizeof(item), " %s%03zX=%.4f", tag, i * 4, v);
+                        probeOut << item;
+                    }
+                };
+                diff("c", probeCam, probePrevCam);
+                diff("m", probeMgr, probePrevMgr);
+                probeOut << '\n';
+                probeOut.flush();
+                ++probeLines;
+                probePrevCam = probeCam;
+                probePrevMgr = probeMgr;
+            } else {
+                probePrevCam.clear();
+                probePrevMgr.clear();
+            }
         }
         // Anti-spoiler: the data shows uncollected markers in search circles of the chosen size
         m_state.data.searchCircleM = m_state.cfg.searchCircleM;
@@ -1244,7 +1298,10 @@ void OverlayWindow::threadMain() {
             minimapNextSec = nowSec + 1.0;
             // Drawn by the game: they need neither this window nor the markers on the map
             const bool modIcons = renderer == MinimapRenderer::GameWithIcons;
-            const bool wanted = m_state.liveWorld || modIcons || renderer == MinimapRenderer::Game;
+            // Research (cursor_probe=3, in a build made with LMAP_RESEARCH): the game's blips stay beside the mod's
+            // icons, to line them up
+            const bool wanted = m_state.liveWorld || modIcons || renderer == MinimapRenderer::Game ||
+                                (cfg.cursorProbe >= 3 && cfg.minimapBlips > 0);
             if (wanted && tel.valid) {
                 // Only eligible Game markers need handles. Artwork is always loaded independently.
                 // Overlay reuses only the current radar selection. Off and
@@ -1331,6 +1388,7 @@ void OverlayWindow::threadMain() {
                     if (rule) {
                         t.style = rule->styleHash;
                         t.sprite = rule->spriteHash;
+                        t.rule = static_cast<int>(rule - iconRules.rules().data());
                     }
                     targets.push_back(std::move(t));
                 }
@@ -1341,7 +1399,7 @@ void OverlayWindow::threadMain() {
                 minimapPublished = false;
             }
         }
-        if (maskActive && m_state.nativeOnly() && !tel.screenFadedOut) {
+        if (liveHitsEligible && m_state.nativeOnly() && !tel.screenFadedOut) {
             m_ui.updateLiveHits(m_state, nextW, nextH, !liveHitsActive);
             liveHitsActive = true;
         } else {
@@ -1354,6 +1412,10 @@ void OverlayWindow::threadMain() {
         }
 
         if (!m_visible) m_redraw.reset();
+        if (!m_state.nativeMap.active && drawn + leftAsIs > 0) {
+            if (drawLogs++ < 5) vh::log("Map overlay: %ld frames drawn, %ld left as they were (nothing moved)", drawn, leftAsIs);
+            drawn = leftAsIs = 0;
+        }
         if (!m_d2dCtx && nowSec >= graphicsRetrySec) {
             graphicsRetrySec = nowSec + graphicsWaitSec;
             if (initGraphics(m_width, m_height)) {
@@ -1366,11 +1428,13 @@ void OverlayWindow::threadMain() {
         }
         const bool ready = m_visible && graphicsReady();
         if (ready && !m_redraw.needed(nowSec, m_state, tel, m_width, m_height) && !m_ui.pictureUnfinished()) {
+            ++leftAsIs;
             LARGE_INTEGER due{};
             due.QuadPart = -40000;  // 4 ms
             if (shortWait && SetWaitableTimer(shortWait, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(shortWait, 20);
             else Sleep(4);
         } else if (ready) {
+            if (m_state.nativeMap.active) ++drawn;
             const float dpi = uiDpi();
             m_d2dCtx->SetDpi(dpi, dpi);
             float viewW = static_cast<float>(m_width) * (96.0f / dpi);

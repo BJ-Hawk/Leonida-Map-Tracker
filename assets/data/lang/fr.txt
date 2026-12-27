@@ -144,6 +144,7 @@ ui.merged = Fusionnées
 ui.minimap_blips_nearest_uncollected = Repères sur la mini-carte
 ui.motion_sync_delay = Délai de synchronisation ([ / ])
 ui.native_map_marker_overlay = Marqueurs sur la carte du jeu
+ui.pause_map_hidden = Masqués par la limite du jeu
 ui.pause_map_markers = Marqueurs en pause
 ui.pause_map_markers.game = Jeu
 ui.pause_map_markers.overlay = Calque
