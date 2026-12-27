@@ -109,7 +109,6 @@ Achou um erro na tradução? Fique à vontade para abrir uma [issue](https://git
 | `U` | Rota: no jogo, até o item mais próximo que falta nos seus filtros; no mapa, até o ponto sob o cursor (de novo: apaga). Depois de cada achado, segue para o próximo |
 | `Shift` + `U` | Percurso: os 10 itens mais próximos (no jogo, dos seus filtros; no mapa, da categoria do ponto), uma parada depois da outra |
 | R3 + ↓ (controle) | No jogo: abrir ou fechar o menu do controle |
-| `Tab` | Trocar a fonte (MapGenie, Gamersky, ambas) |
 | `[` / `]` | Ajustar a sincronia com o mapa em 5 ms. No jogo, vale para o minimapa quando ele mostra os ícones do mod |
 
 **Mudar uma tecla:** no menu, abra as configurações, clique na linha na seção “Teclas“ e pressione a nova tecla. Com Backspace você remove a tecla.
@@ -194,7 +193,7 @@ Depois de um achado, pode levar de alguns segundos a um minuto. Fique por perto 
 ## Problemas conhecidos
 
 - **A tela fica preta ao abrir o mapa:** outra janela está na frente do jogo, por exemplo o Discord ou uma notificação. Um clique ou Alt+Tab traz o jogo de volta. Isso não é culpa do mod.
-- **Uma tecla faz duas coisas com o [TrueKeys](https://github.com/FiveNine/truekeys):** os dois mods usam `N`, `C` e `Tab`. Escolha outras teclas nas configurações, por exemplo `F9`, `K` e `J`.
+- **Uma tecla faz duas coisas com o [TrueKeys](https://github.com/FiveNine/truekeys):** os dois mods usam `N` e `C`. Escolha outras teclas nas configurações, por exemplo `F9` e `K`.
 - **Linux (Proton):** desde a 1.26 o mapa e o menu devem aparecer, mas isso ainda não foi confirmado. Os relatos ficam na [issue 8](https://github.com/dimouch-design/Leonida-Map-Tracker/issues/8).
 - **Não aparece nada:** procure `Initializing LeonidaNativeMap` em `mods\ViceHook.log` e confira o build do jogo. O mod só funciona com `1794606036`.
 

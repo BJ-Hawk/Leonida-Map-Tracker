@@ -109,7 +109,6 @@ Einen Fehler in der Übersetzung gefunden? Eröffne gern ein [Issue](https://git
 | `U` | Route: im Spiel zum nächsten fehlenden Objekt deiner Filter, auf der Karte zum Punkt unter dem Mauszeiger (nochmal: löschen). Nach jedem Fund geht es zum nächsten |
 | `Umschalt` + `U` | Tour: die 10 nächsten Objekte (im Spiel aus deinen Filtern, auf der Karte aus der Kategorie des Punkts), ein Halt nach dem anderen |
 | R3 + ↓ (Controller) | Im Spiel: das Controller-Menü öffnen oder schließen |
-| `Tab` | Quelle wechseln (MapGenie, Gamersky, beide) |
 | `[` / `]` | Abgleich mit der Karte um 5 ms verschieben. Im Spiel gilt das für die Minimap, wenn sie Mod-Symbole zeigt |
 
 **Taste ändern:** Öffne im Menü die Einstellungen, klick im Abschnitt „Tasten“ auf die Zeile und drücke die neue Taste. Mit der Rücktaste entfernst du die Belegung.
@@ -194,7 +193,7 @@ Nach einem Fund kann es ein paar Sekunden bis eine Minute dauern. Bleib so lange
 ## Bekannte Probleme
 
 - **Der Bildschirm wird beim Öffnen der Karte schwarz:** Ein anderes Fenster liegt vor dem Spiel, etwa Discord oder eine Benachrichtigung. Ein Klick oder Alt+Tab holt das Spiel zurück. Das liegt nicht an der Mod.
-- **Eine Taste tut zwei Dinge mit [TrueKeys](https://github.com/FiveNine/truekeys):** Beide Mods benutzen `N`, `C` und `Tab`. Nimm in den Einstellungen andere Tasten, zum Beispiel `F9`, `K` und `J`.
+- **Eine Taste tut zwei Dinge mit [TrueKeys](https://github.com/FiveNine/truekeys):** Beide Mods benutzen `N` und `C`. Nimm in den Einstellungen andere Tasten, zum Beispiel `F9` und `K`.
 - **Linux (Proton):** Seit 1.26 sollten Karte und Menü erscheinen, bestätigt ist das noch nicht. Rückmeldungen sammelt das [Issue 8](https://github.com/dimouch-design/Leonida-Map-Tracker/issues/8).
 - **Es erscheint gar nichts:** Such in `mods\ViceHook.log` nach `Initializing LeonidaNativeMap` und prüfe den Spiel-Build. Die Mod läuft nur mit `1794606036`.
 

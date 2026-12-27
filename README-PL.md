@@ -109,7 +109,6 @@ Znalazłeś błąd w tłumaczeniu? Śmiało otwórz [issue](https://github.com/d
 | `U` | Trasa: w grze do najbliższego brakującego obiektu z twoich filtrów, na mapie do punktu pod kursorem (ponownie: usuwa). Po każdym znalezisku prowadzi do następnego |
 | `Shift` + `U` | Objazd: 10 najbliższych obiektów (w grze z twoich filtrów, na mapie z kategorii punktu), przystanek po przystanku |
 | R3 + ↓ (pad) | W grze: otwiera lub zamyka menu pada |
-| `Tab` | Zmienia źródło (MapGenie, Gamersky, oba) |
 | `[` / `]` | Przesuwa synchronizację z mapą o 5 ms. W grze dotyczy to minimapy, gdy pokazuje ikony moda |
 
 **Zmiana klawisza:** otwórz w menu ustawienia, w sekcji „Klawisze” kliknij wiersz i naciśnij nowy klawisz. Backspace usuwa przypisanie.
@@ -194,7 +193,7 @@ Po znalezisku może to potrwać od kilku sekund do minuty. Zostań w tym czasie 
 ## Znane problemy
 
 - **Ekran robi się czarny po otwarciu mapy:** przed grą jest inne okno, na przykład Discord albo powiadomienie. Kliknięcie lub Alt+Tab przywraca grę. To nie wina moda.
-- **Jeden klawisz robi dwie rzeczy z [TrueKeys](https://github.com/FiveNine/truekeys):** oba mody używają `N`, `C` i `Tab`. Wybierz w ustawieniach inne klawisze, na przykład `F9`, `K` i `J`.
+- **Jeden klawisz robi dwie rzeczy z [TrueKeys](https://github.com/FiveNine/truekeys):** oba mody używają `N` i `C`. Wybierz w ustawieniach inne klawisze, na przykład `F9` i `K`.
 - **Linux (Proton):** od 1.26 mapa i menu powinny się pojawiać, ale nie jest to jeszcze potwierdzone. Zgłoszenia zbieramy w [issue 8](https://github.com/dimouch-design/Leonida-Map-Tracker/issues/8).
 - **Nic się nie pojawia:** poszukaj w `mods\ViceHook.log` wiersza `Initializing LeonidaNativeMap` i sprawdź build gry. Mod działa tylko z `1794606036`.
 

@@ -719,6 +719,7 @@ struct OverlayAppState {
                 menuRows.push_back(head);
                 if (!settingsOpen[s]) continue;
                 for (int id : sections[s]) {
+                    if (id == SET_KEY_0 + static_cast<int>(KeyAction::Source) && !cfg.sourceChoice()) continue;
                     MenuListRow r;
                     r.kind = MenuListRow::Kind::SettingItem;
                     r.settingId = id;

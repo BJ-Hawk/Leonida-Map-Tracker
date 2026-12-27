@@ -4696,7 +4696,10 @@ int main(int argc, char** argv) {
 
         lmap::Config keys;
         CHECK(keys.quickSourceKey == VK_TAB);
+        CHECK(lmap::keysSharedWithTrueKeys(keys) == "N, C");  // no source to change
+        keys.uiLanguage = "zh";
         CHECK(lmap::keysSharedWithTrueKeys(keys) == "N, C, TAB");
+        keys.uiLanguage = "en";
         keys.menuKeyName = "F9";
         keys.quickCollectKeyName = "k";
         keys.quickSourceKeyName = "none";
@@ -5144,8 +5147,45 @@ int main(int argc, char** argv) {
         draw();
         saveShot(d2dCtx.Get(), rt.Get(), "touches-reglages");
         key('K');
+        key('J');  // the source is chosen in Chinese only
+        CHECK(st.data.getMarker(st.pinnedMarker)->collectedCached == before && st.cfg.source == MapSource::MapGenie);
+        const auto drawn = [&](int id) {
+            return std::any_of(st.buttons.begin(), st.buttons.end(), [&](const auto& b) { return b.id == id; });
+        };
+        const auto listed = [&](int id) {
+            return std::any_of(st.menuRows.begin(), st.menuRows.end(), [&](const MenuListRow& r) { return r.settingId == id; });
+        };
+        const int sourceRow = SET_KEY_0 + static_cast<int>(KeyAction::Source);
+        const auto choice = [&](bool wanted, const char* shot) {
+            st.activeTab = MenuTab::Settings;
+            draw();
+            if (listed(sourceRow) != wanted || !listed(collect)) return false;
+            st.activeTab = MenuTab::Filters;
+            draw();
+            saveShot(d2dCtx.Get(), rt.Get(), shot);
+            for (int id : {BTN_SRC_GAMERSKY, BTN_SRC_MAPGENIE, BTN_SRC_BOTH}) if (drawn(id) != wanted) return false;
+            return drawn(BTN_PRESET_CORE) && drawn(BTN_HIDE_COLLECTED);
+        };
+        CHECK(choice(false, "filtres-sans-source"));
+        // Its key can be another action's, and does one thing only
+        st.activeTab = MenuTab::Settings;
+        draw();
+        CHECK(clickRow(collect));
         key('J');
-        CHECK(st.data.getMarker(st.pinnedMarker)->collectedCached == before && st.cfg.source == MapSource::Both);
+        CHECK(st.keyCapture < 0 && st.cfg.quickCollectKey == 'J' && st.cfg.quickSourceKey == 0);
+        st.animTime += 0.5;
+        st.cfg.uiLanguage = "zh";
+        CHECK(choice(true, "filtres-chinois"));
+        st.cfg.setKey(KeyAction::Source, 'U' + 1);
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::Both);
+        // Another language with a source not converted yet: the choice stays until it is MapGenie
+        st.cfg.uiLanguage = "en";
+        CHECK(choice(true, "filtres-source-restante"));
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::Gamersky);
+        key('U' + 1);
+        CHECK(st.cfg.source == MapSource::MapGenie && choice(false, "filtres-revenu"));
 
         st.menuOpen = false;
         st.pinnedMarker = {};
@@ -5212,7 +5252,7 @@ int main(int argc, char** argv) {
         CHECK(settings() == atFirst);
         st.settingsOpen.fill(true);
         draw();
-        CHECK(settings() == 39);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39)
+        CHECK(settings() == 38);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39; one less without the source key, in Chinese only)
         {
             const auto row = std::find_if(st.menuRows.begin(), st.menuRows.end(),
                 [](const auto& r) { return r.kind == lmap::MenuListRow::Kind::SettingItem && r.settingId == lmap::SET_SURVEYS; });
@@ -5434,7 +5474,7 @@ int main(int argc, char** argv) {
             std::ofstream(dir / "backups" / "progress-20261219.json") << "{";
             recount();
             CHECK(counted() == 40);
-            CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen && st.progressCopies.size() == 4 && settings() == 44);  // and the note
+            CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen && st.progressCopies.size() == 4 && settings() == 43);  // and the note
             CHECK(clickRow(lmap::SET_RESTORE_NOTE) && st.restoreOpen);
             const int C0 = lmap::SET_RESTORE_COPY_0;
             CHECK(clickRow(C0) && st.restoreArmed < 0 && clickRow(C0 + 3) && st.restoreArmed < 0);  // the same as now, unreadable
@@ -5473,11 +5513,11 @@ int main(int argc, char** argv) {
             st.animTime += 1.0;
             CHECK(clickRow(C0) && counted() == 33);
             // Closed with the menu, or by its own line
-            CHECK(clickRow(lmap::SET_RESTORE) && !st.restoreOpen && settings() == 39);
+            CHECK(clickRow(lmap::SET_RESTORE) && !st.restoreOpen && settings() == 38);
             CHECK(clickRow(lmap::SET_RESTORE) && st.restoreOpen);
             st.leavePresetEditing();
             draw();
-            CHECK(!st.restoreOpen && settings() == 39);
+            CHECK(!st.restoreOpen && settings() == 38);
             {
                 // Resync to the loaded save (#26): asked at the first click, sent to the game's side at the second
                 CHECK(clickRow(lmap::SET_RESYNC) && st.resyncArmed && !st.resyncWaiting);

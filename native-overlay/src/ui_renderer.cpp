@@ -734,7 +734,7 @@ void UiRenderer::renderNativeMapBanner(ID2D1DeviceContext* dc, OverlayAppState& 
     st.data.totalsFor(st.cfg.source, coll, total);
 
     const wchar_t* srcLbl = (st.cfg.source == MapSource::MapGenie)
-        ? L"MapGenie EN"
+        ? (st.cfg.sourceChoice() ? L"MapGenie EN" : L"MapGenie")
         : (st.cfg.source == MapSource::Both
             ? tr(st, "ui.gamersky_mapgenie")
             : tr(st, "ui.gamersky_zh"));
@@ -1051,7 +1051,7 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
 
     // Tab-specific top controls
     if (st.activeTab == MenuTab::Filters) {
-        // Three groups of buttons, each under its title
+        // Groups of buttons, each under its title
         const auto heading = [&](const char* key) {
             const std::wstring text = tr(st, key);
             m_brush->SetColor(rgba(0xC8D6EA, 1.0f));
@@ -1059,16 +1059,18 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
                          D2D1::RectF(x0 + 2.0f, y, x1, y + 17.0f), m_brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
             y += 19.0f;
         };
-        heading("ui.filters.source");
-        float sw = (x1 - x0 - 10.0f) / 3.0f;
-        auto sbtn = [&](int idx, int id, const std::wstring& lbl, MapSource s, uint32_t acc) {
-            D2D1_RECT_F r = D2D1::RectF(x0 + idx * (sw + 5.0f), y, x0 + idx * (sw + 5.0f) + sw, y + 26.0f);
-            drawPillButton(dc, st, id, r, lbl, st.cfg.source == s, ptIn(r, st.mouseX, st.mouseY), acc);
-        };
-        sbtn(0, BTN_SRC_GAMERSKY, tr(st, "ui.gamersky"), MapSource::Gamersky, 0xFF4DA6);
-        sbtn(1, BTN_SRC_MAPGENIE, L"MapGenie",                        MapSource::MapGenie, 0x38E8FF);
-        sbtn(2, BTN_SRC_BOTH,     tr(st, "ui.merged"),  MapSource::Both,     0xC070FF);
-        y += 34.0f;
+        if (st.cfg.sourceChoice()) {
+            heading("ui.filters.source");
+            float sw = (x1 - x0 - 10.0f) / 3.0f;
+            auto sbtn = [&](int idx, int id, const std::wstring& lbl, MapSource s, uint32_t acc) {
+                D2D1_RECT_F r = D2D1::RectF(x0 + idx * (sw + 5.0f), y, x0 + idx * (sw + 5.0f) + sw, y + 26.0f);
+                drawPillButton(dc, st, id, r, lbl, st.cfg.source == s, ptIn(r, st.mouseX, st.mouseY), acc);
+            };
+            sbtn(0, BTN_SRC_GAMERSKY, tr(st, "ui.gamersky"), MapSource::Gamersky, 0xFF4DA6);
+            sbtn(1, BTN_SRC_MAPGENIE, L"MapGenie",                        MapSource::MapGenie, 0x38E8FF);
+            sbtn(2, BTN_SRC_BOTH,     tr(st, "ui.merged"),  MapSource::Both,     0xC070FF);
+            y += 34.0f;
+        }
 
         heading("ui.filters.quick");
         float pw = (x1 - x0 - 16.0f) / 5.0f;

@@ -680,6 +680,7 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
             st.listCursor = 0;
             break;
         case BTN_SRC_GAMERSKY:
+            if (!st.cfg.sourceChoice()) break;  // its key: nothing to choose
             st.endProgressFocus();
             st.cfg.source = MapSource::Gamersky;
             st.searchDirty = true;
@@ -696,6 +697,7 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
             st.showToast(tr(st, "input.data_source_mapgenie_en"));
             break;
         case BTN_SRC_BOTH:
+            if (!st.cfg.sourceChoice()) break;
             st.endProgressFocus();
             st.cfg.source = MapSource::Both;
             st.searchDirty = true;
@@ -1445,6 +1447,10 @@ void InputController::captureKey(OverlayAppState& st, UINT vk) {
         default:
             for (int i = 0; i < kKeyActions; ++i) {
                 if (i == st.keyCapture || st.cfg.key(static_cast<KeyAction>(i)) != vk) continue;
+                if (static_cast<KeyAction>(i) == KeyAction::Source && !st.cfg.sourceChoice()) {  // not in the list: given up
+                    st.cfg.setKey(KeyAction::Source, 0);
+                    continue;
+                }
                 st.showToast(tr(st, "input.key_used"), 4.0);
                 return;
             }
