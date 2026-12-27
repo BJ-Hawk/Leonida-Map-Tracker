@@ -211,17 +211,19 @@ Con otro build, la visualización en el mapa, la sincronización y los iconos de
 
 ### Mods probados juntos
 
-Funcionaron con el mapa en la misma partida, sin errores en el registro de VISE (26 de diciembre de 2026, mapa 1.44). Haz clic en un nombre para abrir la página del mod.
+Funcionaron con el mapa en la misma partida, sin errores en el registro de VISE (27 de diciembre de 2026, mapa 1.46). Haz clic en un nombre para abrir la página del mod.
 
 | Mod | Versión probada | Para qué sirve |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Ejecuta el juego |
-| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Hace funcionar los demás mods |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.2 | Ejecuta el juego |
+| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Hace funcionar los demás mods |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Menú de opciones y trucos |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Casas, coches y negocios que se compran desde el teléfono |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Primera persona con el mando |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Logros dentro del juego |
 | [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify como emisora en la rueda de radio |
+
+VISE: quédate por ahora en la 0.9.10. Con la 1.0.1 tuvimos un tirón cada 2 o 3 segundos ([aviso 523](https://github.com/letilav0/VISE/issues/523)).
 
 [Ajustes para evitar conflictos (en inglés)](docs/MODS-COMPATIBLES.md#english)
 

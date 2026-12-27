@@ -211,17 +211,19 @@ Con un'altra build, visualizzazione sulla mappa, sincronizzazione e icone della 
 
 ### Mod provate insieme
 
-Hanno funzionato con la mappa nella stessa partita, senza errori nel registro di VISE (26 dicembre 2026, mappa 1.44). Fai clic su un nome per aprire la pagina della mod.
+Hanno funzionato con la mappa nella stessa partita, senza errori nel registro di VISE (27 dicembre 2026, mappa 1.46). Fai clic su un nome per aprire la pagina della mod.
 
 | Mod | Versione provata | A cosa serve |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | Avvia il gioco |
-| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | Fa funzionare le altre mod |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.2 | Avvia il gioco |
+| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Fa funzionare le altre mod |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Menu di opzioni e trucchi |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Case, auto e attività da comprare dal telefono |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Prima persona con il controller |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Obiettivi nel gioco |
 | [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify come stazione nella ruota della radio |
+
+VISE: per ora resta alla 0.9.10. Con la 1.0.1 avevamo uno scatto ogni 2-3 secondi ([segnalazione 523](https://github.com/letilav0/VISE/issues/523)).
 
 [Impostazioni per evitare conflitti (in inglese)](docs/MODS-COMPATIBLES.md#english)
 

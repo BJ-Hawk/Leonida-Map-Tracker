@@ -211,17 +211,19 @@
 
 ### 一起测试过的模组
 
-它们与地图在同一次游戏中一起运行，VISE 日志中没有错误（2026 年 12 月 26 日，地图 1.44）。点击名称即可打开模组页面。
+它们与地图在同一次游戏中一起运行，VISE 日志中没有错误（2026 年 12 月 27 日，地图 1.46）。点击名称即可打开模组页面。
 
 | 模组 | 测试版本 | 用途 |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.1 | 运行游戏 |
-| [VISE](https://github.com/letilav0/VISE) | 1.0.1 | 让其他模组运行 |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.2 | 运行游戏 |
+| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | 让其他模组运行 |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | 选项与修改器菜单 |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | 用手机购买房屋、汽车和商铺 |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | 用手柄切换第一人称视角 |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | 游戏内成就 |
 | [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | 在电台轮盘中加入 Spotify 电台 |
+
+VISE：目前请使用 0.9.10。使用 1.0.1 时，我们每 2 到 3 秒就会卡顿一次（[问题 523](https://github.com/letilav0/VISE/issues/523)）。
 
 [避免冲突的设置（英文）](docs/MODS-COMPATIBLES.md#english)
 
