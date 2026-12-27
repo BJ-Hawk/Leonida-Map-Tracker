@@ -5250,6 +5250,12 @@ int main(int argc, char** argv) {
             }
         }
         CHECK(settings() == atFirst);
+        for (const std::string lang : {"en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "fr"}) {  // the version beside each title
+            st.texts.load(assetsDir / "data" / "lang", lang);
+            draw();
+            saveShot(d2dCtx.Get(), rt.Get(), "reglages-version-" + lang);
+        }
+        st.texts.load(assetsDir / "data" / "lang", st.cfg.uiLanguage);
         st.settingsOpen.fill(true);
         draw();
         CHECK(settings() == 38);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39; one less without the source key, in Chinese only)

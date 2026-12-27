@@ -2,6 +2,7 @@
 #include "pad_menu.h"
 #include "map_pad.h"
 #include "setup_guide.h"
+#include "update_check.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -700,7 +701,14 @@ void UiRenderer::drawSection(ID2D1DeviceContext* dc, const D2D1_RECT_F& r, const
 void UiRenderer::drawThemeButtons(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons, float x0, float x1, float y) {
     const std::wstring title = tr(st, "ui.icon_style");
     m_brush->SetColor(rgba(0xC8D6EA, 1.0f));
-    dc->DrawText(title.c_str(), static_cast<UINT32>(title.size()), m_fontSmall.Get(), D2D1::RectF(x0 + 2.0f, y, x1, y + 18.0f), m_brush.Get());
+    dc->DrawText(title.c_str(), static_cast<UINT32>(title.size()), m_fontSmall.Get(), D2D1::RectF(x0 + 2.0f, y, x1 - 60.0f, y + 18.0f), m_brush.Get());
+    // This build, at the right of the same line: a picture of the settings says which one it is
+    const std::string build = std::string("v") + kVersion;
+    const std::wstring version(build.begin(), build.end());
+    m_brush->SetColor(rgba(0x9BB0CE, 0.95f));
+    m_fontSmall->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    dc->DrawText(version.c_str(), static_cast<UINT32>(version.size()), m_fontSmall.Get(), D2D1::RectF(x1 - 58.0f, y, x1 - 2.0f, y + 18.0f), m_brush.Get());
+    m_fontSmall->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
     y += 21.0f;
     const char* names[] = {"icon_style.neon", "icon_style.arcade", "icon_style.stickers", "icon_style.ember"};
     const int samples[] = {29120, 29182, 29166};  // book, flamingo, weapon

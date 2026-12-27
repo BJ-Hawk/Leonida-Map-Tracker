@@ -7,7 +7,7 @@
 
 namespace lmap {
 
-// This build, also written to ViceHook.log
+// This build, shown in the settings and written to the log
 inline constexpr char kVersion[] = "1.47";
 inline constexpr wchar_t kReleasePage[] = L"https://github.com/dimouch-design/Leonida-Map-Tracker/releases/latest";
 
