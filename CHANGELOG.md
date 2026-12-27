@@ -2,7 +2,7 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
-## 1.47 — à venir
+## 1.47 — 27 décembre 2026
 
 - **MapGenie a maintenant ce que seul Gamersky avait** : 645 marqueurs de plus, décochés par défaut. Nouveaux groupes « Événements et secrets » (204 événements aléatoires, 83 easter eggs…), « Missions » et « Suppléments » (lieux réels, notes de joueurs, trouvailles non vérifiées) ; zones de chasse et animaux uniques dans « Activités ».
 - **Une seule carte, plus de source à choisir** : les boutons « Gamersky / MapGenie / Fusionnées » et la touche `Tab` disparaissent du menu, sauf en chinois. `Tab` peut servir à une autre action. En chinois, rien ne change.

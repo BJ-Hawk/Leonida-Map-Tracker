@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versão 1.46 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
+  <sub>Versão 1.47 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
   Continuação não oficial do LeonidaInteractiveMap 1.0.0 (<a href="#licenças-e-créditos">créditos</a>)</sub>
 </p>
 
@@ -35,7 +35,7 @@ Um plugin `.asi` que mostra colecionáveis e lugares interessantes **no mapa do 
   <br><sub>O menu nos quatro temas Neon, Arcade, Adesivos e Brasa, desenhado pelo mod fora do jogo.</sub>
 </p>
 
-- 🗺️ **Mais de 4.000 marcadores** no mapa de pausa, com ficha de detalhes, usáveis com mouse e controle.
+- 🗺️ **Mais de 5.000 marcadores** no mapa de pausa, com ficha de detalhes, usáveis com mouse e controle.
 - ✅ **Marcação automática:** o mod pergunta ao jogo o que você encontrou. Para muitos itens, isso funciona até para o que você achou antes de instalar.
 - 💯 **Aba “100%“:** o que o jogo conta, linha por linha, e o que ainda falta.
 - 🏙️ **Progresso por bairro:** 29 bairros, a porcentagem de cada um e um percurso pelo que falta nele.
@@ -78,7 +78,7 @@ O mod foi testado com ViceHook 0.10.0 e 0.3.3.
 <summary><b>Atualizar, verificar, remover, VISE</b></summary>
 
 - **Com o VISE** (recomendado): copie os mesmos arquivos para a pasta `plugins` em vez de `mods`. O log passa a ser `vise.log`, ao lado de `vodka.exe`; as linhas do mod começam com `[ViceHook] [LeonidaMap]`. Testado com VISE 0.9.1.
-- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.46`.
+- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.47`.
 - **Atualizar:** feche o jogo e substitua `LeonidaNativeMap.asi` e as pastas `data` e `icons`. Mantenha `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` e `learned_items.txt`. Neles ficam suas configurações, filtros, predefinições, seu progresso e as associações aprendidas.
 - **Só um mod de mapa por vez:** remova `LeonidaMap.asi` (a versão original) e cópias antigas deste mod com outro nome. Senão, elas também seriam carregadas.
 - **Seu progresso** fica em `LeonidaMap\progress.json`, com uma cópia de segurança ao lado (`progress.json.bak`). Para começar do zero, feche o jogo e apague os dois.
@@ -94,7 +94,7 @@ Abra o mapa e pressione `N`. Nas configurações, em “Idioma / Language“, es
 |---|---|
 | Menu e mensagens | completo (tradução automática) |
 | MapGenie | categorias, títulos e descrições (tradução automática, nomes próprios em inglês) |
-| Gamersky | grupos e categorias em português. As fichas mostram o texto do MapGenie para o mesmo objeto; se não houver, em inglês |
+| Adicionados do Gamersky | grupos e categorias em português, fichas em inglês |
 
 Achou um erro na tradução? Fique à vontade para abrir uma [issue](https://github.com/dimouch-design/Leonida-Map-Tracker/issues) ou um pull request. Como as traduções são organizadas está explicado em [TRADUIRE.md](TRADUIRE.md#translating-leonida-map-tracker).
 
@@ -126,7 +126,7 @@ Os ícones ficam adiantados ou atrasados quando o mapa se move? Então experimen
 </p>
 
 - **Guia de configuração na primeira vez que você abre o mapa:** idioma, marcadores, primeiro filtro, minimapa, som. Você pode abri-lo de novo nas configurações.
-- **No mapa de pausa:** mais de 4.000 marcadores do MapGenie, mais os do Gamersky. Eles ficam no lugar certo também em ultrawide. Ao passar por cima aparece uma ficha com título, local, distância e status, **com o mouse ou com o seletor do mapa no controle**. No controle: **segure Y/△** para marcar o item da ficha como encontrado, **segure X/□** para se teleportar até lá (longe dos ícones do jogo, o X também coloca um marcador do jogo; um toque curto no X o remove).
+- **No mapa de pausa:** mais de 5.000 marcadores: os do MapGenie e os 645 que só o Gamersky tem (eventos aleatórios, easter eggs, missões…). Estes últimos começam ocultos. Eles ficam no lugar certo também em ultrawide. Ao passar por cima aparece uma ficha com título, local, distância e status, **com o mouse ou com o seletor do mapa no controle**. No controle: **segure Y/△** para marcar o item da ficha como encontrado, **segure X/□** para se teleportar até lá (longe dos ícones do jogo, o X também coloca um marcador do jogo; um toque curto no X o remove).
 - **Filtros e predefinições:** os filtros ficam guardados até a próxima sessão. Você salva até oito seleções próprias, cada uma com um nome.
 - **Registros (desligados por padrão):** com a configuração “Registros (foto e posição dos achados)“ ligada, a cada item que você pega o mod guarda algumas fotos do jogo e a sua posição. A ficha passa a mostrá-las, e o marcador vai para onde o item realmente estava. Tudo fica no seu PC (`LeonidaMap\releves`), nada é enviado. As fotos exigem o Windows 11. Com “Editar a nota“ você escreve a sua própria nota.
 - **Rota e percurso:** `U` coloca o destino do jogo, com a rota do GPS, no item mais próximo que falta nos seus filtros (no mapa: no ponto sob o cursor). Quando ele é encontrado, o destino passa para o próximo da mesma categoria. `Shift` + `U` inicia um percurso pelos 10 itens mais próximos (de 5 a 20); o destino avança sozinho quando o item é encontrado ou quando você chegou perto e seguiu em frente. As duas coisas também funcionam pelos botões da ficha, com o menu aberto. Com o VISE 0.9.8 ou mais recente, a rota e o percurso têm um traçado próprio, desenhado como o de uma missão: o seu destino continua sendo seu e os dois aparecem lado a lado (`route_slot=0` no `.ini`: como antes).

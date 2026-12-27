@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Stand: Version 1.46 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
+  <sub>Stand: Version 1.47 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
   Inoffizielle Weiterentwicklung von LeonidaInteractiveMap 1.0.0 (<a href="#lizenzen-und-dank">Dank</a>)</sub>
 </p>
 
@@ -35,7 +35,7 @@ Ein `.asi`-Plugin, das Sammelobjekte und interessante Orte **auf der Karte des S
   <br><sub>Das Menü in den vier Themes Neon, Arcade, Sticker und Glut, von der Mod außerhalb des Spiels gezeichnet.</sub>
 </p>
 
-- 🗺️ **Über 4.000 Markierungen** auf der Pausenkarte, mit Detailkarte, bedienbar mit Maus und Controller.
+- 🗺️ **Über 5.000 Markierungen** auf der Pausenkarte, mit Detailkarte, bedienbar mit Maus und Controller.
 - ✅ **Automatisches Abhaken:** Die Mod fragt das Spiel, was du gefunden hast. Bei vielen Objekten klappt das auch für Funde vor der Installation.
 - 💯 **Reiter „100%“:** Was das Spiel zählt, Zeile für Zeile, und was dir noch fehlt.
 - 🏙️ **Fortschritt nach Viertel:** 29 Viertel, wie weit jedes ist, und eine Tour zu dem, was dort noch fehlt.
@@ -78,7 +78,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 <summary><b>Aktualisieren, prüfen, entfernen, VISE</b></summary>
 
 - **Mit VISE** (empfohlen): Kopiere dieselben Dateien in den Ordner `plugins` statt `mods`. Das Protokoll ist dann `vise.log` neben `vodka.exe`; die Zeilen der Mod beginnen mit `[ViceHook] [LeonidaMap]`. Getestet mit VISE 0.9.1.
-- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.46`.
+- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.47`.
 - **Aktualisieren:** Beende das Spiel und ersetze `LeonidaNativeMap.asi` sowie die Ordner `data` und `icons`. Behalte `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` und `learned_items.txt`. Darin stecken deine Einstellungen, Filter, Vorlagen, dein Fortschritt und die gelernten Zuordnungen.
 - **Nur eine Karten-Mod auf einmal:** Entferne `LeonidaMap.asi` (die ursprüngliche Ausgabe) und ältere Kopien dieser Mod unter anderem Namen. Sie würden sonst mitgeladen.
 - **Dein Fortschritt** liegt in `LeonidaMap\progress.json`, daneben eine Sicherung (`progress.json.bak`). Um bei null zu beginnen, beende das Spiel und lösche beide.
@@ -94,7 +94,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 |---|---|
 | Menü und Meldungen | vollständig |
 | MapGenie | alle Kategorien und Beschreibungen. Titel, die Eigennamen sind, bleiben unverändert |
-| Gamersky | alle Kategorien, dazu die 204 Zufallsereignisse und 83 Easter Eggs. Die übrigen Karten zeigen den Text von MapGenie zum selben Objekt, sonst Englisch |
+| Ergänzungen von Gamersky | alle Kategorien, dazu die 204 Zufallsereignisse und 83 Easter Eggs. Die übrigen auf Englisch |
 
 Einen Fehler in der Übersetzung gefunden? Eröffne gern ein [Issue](https://github.com/dimouch-design/Leonida-Map-Tracker/issues) oder einen Pull Request. Wie Übersetzungen aufgebaut sind, steht in [TRADUIRE.md](TRADUIRE.md#translating-leonida-map-tracker).
 
@@ -126,7 +126,7 @@ Laufen die Symbole beim Verschieben der Karte voraus oder hinterher? Dann probie
 </p>
 
 - **Einrichtung beim ersten Öffnen der Karte:** Sprache, Markierungen, erster Filter, Minimap, Ton. Du kannst sie in den Einstellungen erneut öffnen.
-- **Auf der Pausenkarte:** über 4.000 Markierungen von MapGenie, dazu die von Gamersky. Sie sitzen auch im Ultrawide-Format richtig. Beim Überfahren erscheint eine Detailkarte mit Titel, Ort, Entfernung und Status, **mit der Maus oder dem Auswahlkreis des Controllers**. Mit dem Controller: **Y/△ halten**, um das Objekt der Detailkarte als gefunden zu markieren, **X/□ halten**, um dorthin zu teleportieren (abseits der Symbole des Spiels setzt X auch eine Markierung des Spiels; kurz X drücken entfernt sie).
+- **Auf der Pausenkarte:** über 5.000 Markierungen: die von MapGenie, ergänzt um die 645, die nur Gamersky hat (Zufallsereignisse, Easter Eggs, Missionen…). Die ergänzten sind anfangs ausgeblendet. Sie sitzen auch im Ultrawide-Format richtig. Beim Überfahren erscheint eine Detailkarte mit Titel, Ort, Entfernung und Status, **mit der Maus oder dem Auswahlkreis des Controllers**. Mit dem Controller: **Y/△ halten**, um das Objekt der Detailkarte als gefunden zu markieren, **X/□ halten**, um dorthin zu teleportieren (abseits der Symbole des Spiels setzt X auch eine Markierung des Spiels; kurz X drücken entfernt sie).
 - **Filter und Vorlagen:** Filter bleiben bis zur nächsten Sitzung erhalten. Bis zu acht eigene Zusammenstellungen speicherst du unter einem Namen.
 - **Aufzeichnungen (standardmäßig aus):** Ist die Einstellung „Aufzeichnungen (Foto und Position der Funde)“ an, behält die Mod bei jedem aufgehobenen Objekt ein paar Bilder des Spiels und deine Position. Die Karte des Objekts zeigt sie danach, und die Markierung rückt dorthin, wo das Objekt wirklich lag. Alles bleibt auf deinem PC (`LeonidaMap\releves`), nichts wird gesendet. Bilder nur unter Windows 11. Mit „Notiz bearbeiten“ schreibst du deine eigene Notiz.
 - **Route und Tour:** `U` setzt das Ziel des Spiels samt GPS-Route auf das nächste fehlende Objekt deiner Filter (auf der Karte: auf den Punkt unter dem Mauszeiger). Ist es gefunden, springt das Ziel zum nächsten seiner Kategorie. `Umschalt` + `U` startet eine Tour durch die 10 nächsten Objekte (5 bis 20); das Ziel rückt von selbst weiter, wenn das Objekt gefunden ist oder du nah dran warst und weitergehst. Beides geht auch über die Knöpfe der Detailkarte bei offenem Menü. Mit VISE 0.9.8 oder neuer bekommen Route und Tour eine eigene Route, gezeichnet wie die einer Mission: dein Ziel bleibt deins, und beide werden nebeneinander angezeigt (`route_slot=0` in der `.ini`: wie bisher).
