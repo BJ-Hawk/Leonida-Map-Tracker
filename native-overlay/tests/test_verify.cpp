@@ -2409,9 +2409,25 @@ int main(int argc, char** argv) {
                 st.data.applyMarkerLanguage(dataDir, code);
                 CHECK(gs.displayTitle() == same.displayTitle());
             }
-            for (const auto* ds : {&st.data.gamersky, &st.data.mapgenie}) {
-                for (const auto& m : ds->markers) {
-                    CHECK(m.guideText().find(L"**") == std::wstring::npos && m.guideText().find(L"||") == std::wstring::npos);
+            for (const char* code : {"en", "fr", "de", "es", "it", "pl", "pt-BR", "ru"}) {
+                st.data.applyMarkerLanguage(dataDir, code);
+                for (const auto* ds : {&st.data.gamersky, &st.data.mapgenie}) {
+                    for (const auto& m : ds->markers) {
+                        CHECK(m.guideText().find(L"**") == std::wstring::npos && m.guideText().find(L"||") == std::wstring::npos);
+                    }
+                }
+                // The quick search buttons: neither their label nor what they search is in Chinese, and they find something
+                lmap::OverlayAppState tags;
+                tags.cfg.uiLanguage = code;
+                tags.cfg.source = lmap::MapSource::Gamersky;
+                tags.texts.load(dataDir / "lang", code);
+                tags.data.gamersky = st.data.gamersky;
+                for (int i = 0; i < 5; ++i) {
+                    const std::wstring label = tags.quickTagLabel(i), term = tags.quickTagTerm(i);
+                    for (const wchar_t c : label + term) CHECK(c < 0x2E80);
+                    std::vector<lmap::MarkerRef> found;
+                    tags.data.search(lmap::MapSource::Gamersky, lmap::MapDataStore::wideToUtf8(term), 0.0, 0.0, false, found, 120, L"en-US");
+                    CHECK(!label.empty() && !found.empty());
                 }
             }
             CHECK(!st.data.applyMarkerLanguage(dataDir, "zh"));

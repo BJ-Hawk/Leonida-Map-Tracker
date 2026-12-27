@@ -715,7 +715,7 @@ static void applyTexts(Dataset& ds, const Json& from, bool onlyMissing = false) 
                 m.wtitleLocal = MapDataStore::utf8ToWide(t->str);
             }
             if (const Json* t = entry->get("desc"); t && !(onlyMissing && !m.wdescLocal.empty())) {
-                m.wdescLocal = MapDataStore::utf8ToWide(t->str);
+                m.wdescLocal = MapDataStore::utf8ToWide(withoutMarks(t->str));
                 m.hideData = m.source == MapSource::Gamersky;
             }
         }
@@ -1121,6 +1121,11 @@ void MapDataStore::search(MapSource activeSource, const std::string& utf8Query,
 
     auto scanDataset = [&](const Dataset& ds) {
         if (!ds.loaded) return;
+        std::vector<bool> inGroup(ds.categories.size(), false);  // the group's name: found last, with the descriptions
+        for (const auto& g : ds.groups) {
+            if (toLowerAscii(g.name).find(q) == std::string::npos && matchLocal(g.wnameLocal) < 0) continue;
+            for (const int c : g.categoryIndices) inGroup[static_cast<size_t>(c)] = true;
+        }
         for (int i = 0; i < static_cast<int>(ds.markers.size()); ++i) {
             const auto& m = ds.markers[i];
             if (hideCollected && m.collectedCached) continue;
@@ -1133,7 +1138,8 @@ void MapDataStore::search(MapSource activeSource, const std::string& utf8Query,
                                           matchLocal(ds.categories[m.catIndex].wnameLocal) >= 0)) {
                 score = 2;
             } else if ((!m.desc.empty() && toLowerAscii(m.desc).find(q) != std::string::npos) ||
-                       matchLocal(m.wdescLocal) >= 0 || matchLocal(m.wnoteOwn) >= 0) {
+                       matchLocal(m.wdescLocal) >= 0 || matchLocal(m.wnoteOwn) >= 0 ||
+                       (m.catIndex >= 0 && inGroup[static_cast<size_t>(m.catIndex)])) {
                 score = 1;
             }
             if (score > 0) {

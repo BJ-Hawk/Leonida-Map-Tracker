@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Stand: Version 1.45 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
+  <sub>Stand: Version 1.46 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
   Inoffizielle Weiterentwicklung von LeonidaInteractiveMap 1.0.0 (<a href="#lizenzen-und-dank">Dank</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 <summary><b>Aktualisieren, prüfen, entfernen, VISE</b></summary>
 
 - **Mit VISE** (empfohlen): Kopiere dieselben Dateien in den Ordner `plugins` statt `mods`. Das Protokoll ist dann `vise.log` neben `vodka.exe`; die Zeilen der Mod beginnen mit `[ViceHook] [LeonidaMap]`. Getestet mit VISE 0.9.1.
-- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.45`.
+- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.46`.
 - **Aktualisieren:** Beende das Spiel und ersetze `LeonidaNativeMap.asi` sowie die Ordner `data` und `icons`. Behalte `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` und `learned_items.txt`. Darin stecken deine Einstellungen, Filter, Vorlagen, dein Fortschritt und die gelernten Zuordnungen.
 - **Nur eine Karten-Mod auf einmal:** Entferne `LeonidaMap.asi` (die ursprüngliche Ausgabe) und ältere Kopien dieser Mod unter anderem Namen. Sie würden sonst mitgeladen.
 - **Dein Fortschritt** liegt in `LeonidaMap\progress.json`, daneben eine Sicherung (`progress.json.bak`). Um bei null zu beginnen, beende das Spiel und lösche beide.
@@ -94,7 +94,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 |---|---|
 | Menü und Meldungen | vollständig |
 | MapGenie | alle Kategorien und Beschreibungen. Titel, die Eigennamen sind, bleiben unverändert |
-| Gamersky | alle Kategorien, dazu die 204 Zufallsereignisse und 83 Easter Eggs. Die übrigen Texte bleiben chinesisch |
+| Gamersky | alle Kategorien, dazu die 204 Zufallsereignisse und 83 Easter Eggs. Die übrigen Karten zeigen den Text von MapGenie zum selben Objekt, sonst Englisch |
 
 Einen Fehler in der Übersetzung gefunden? Eröffne gern ein [Issue](https://github.com/dimouch-design/Leonida-Map-Tracker/issues) oder einen Pull Request. Wie Übersetzungen aufgebaut sind, steht in [TRADUIRE.md](TRADUIRE.md#translating-leonida-map-tracker).
 

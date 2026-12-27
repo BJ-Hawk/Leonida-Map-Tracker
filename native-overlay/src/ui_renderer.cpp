@@ -49,11 +49,6 @@ const wchar_t* tr(const OverlayAppState& st, const char* key) {
     return st.texts.text(key);
 }
 
-const wchar_t* kQuickTagsZh[5] = {L"收藏卡", L"火烈鸟", L"改款武器", L"藏身处", L"出众载具"};
-const wchar_t* kQuickTagsEn[5] = {L"Card", L"Mural", L"Stunt", L"Safehouse", L"ATM"};
-// Labels of the quick tags, translated; the term searched stays the one of the data (above)
-const char* kQuickTagLabelsEn[5] = {"search.tag.en.0", "search.tag.en.1", "search.tag.en.2", "search.tag.en.3", "search.tag.en.4"};
-const char* kQuickTagLabelsZh[5] = {"search.tag.zh.0", "search.tag.zh.1", "search.tag.zh.2", "search.tag.zh.3", "search.tag.zh.4"};
 }  // namespace
 
 D2D1_COLOR_F UiRenderer::raw(uint32_t rgb, float a) {
@@ -1112,12 +1107,9 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
 
         // Quick tags row
         float tw = (x1 - x0 - 16.0f) / 5.0f;
-        bool useEnTags = (st.cfg.source == MapSource::MapGenie) || (st.cfg.source == MapSource::Both && !st.cfg.isChinese());
-        const wchar_t* const* tags = useEnTags ? kQuickTagsEn : kQuickTagsZh;
-        const char* const* labelKeys = useEnTags ? kQuickTagLabelsEn : kQuickTagLabelsZh;
         for (int i = 0; i < 5; ++i) {
             D2D1_RECT_F r = D2D1::RectF(x0 + i * (tw + 4.0f), y, x0 + i * (tw + 4.0f) + tw, y + 24.0f);
-            drawPillButton(dc, st, BTN_QUICK_TAG_0 + i, r, tr(st, labelKeys[i]), st.searchW == tags[i],
+            drawPillButton(dc, st, BTN_QUICK_TAG_0 + i, r, st.quickTagLabel(i), st.searchW == st.quickTagTerm(i),
                            ptIn(r, st.mouseX, st.mouseY), 0x38E8FF);
         }
         y += 30.0f;

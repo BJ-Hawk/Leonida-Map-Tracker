@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Версия 1.45 · сборка игры <code>1794606036</code> · VODKA + ViceHook или VISE · мод от <b>Dimouch-Mod</b><br>
+  <sub>Версия 1.46 · сборка игры <code>1794606036</code> · VODKA + ViceHook или VISE · мод от <b>Dimouch-Mod</b><br>
   Неофициальное продолжение LeonidaInteractiveMap 1.0.0 (<a href="#лицензии-и-благодарности">благодарности</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@
 <summary><b>Обновление, проверка, удаление, VISE</b></summary>
 
 - **С VISE** (рекомендуется): копируй те же файлы в папку `plugins`, а не `mods`. Журнал тогда `vise.log` рядом с `vodka.exe`; строки мода начинаются с `[ViceHook] [LeonidaMap]`. Проверено с VISE 0.9.1.
-- **Проверить, что мод работает:** в `mods\ViceHook.log` есть строка `Initializing LeonidaNativeMap v1.45`.
+- **Проверить, что мод работает:** в `mods\ViceHook.log` есть строка `Initializing LeonidaNativeMap v1.46`.
 - **Обновление:** закрой игру и замени `LeonidaNativeMap.asi`, а также папки `data` и `icons`. Оставь `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` и `learned_items.txt`. В них твои настройки, фильтры, наборы, прогресс и выученные соответствия.
 - **Только один мод карты за раз:** удали `LeonidaMap.asi` (исходную версию) и старые копии этого мода под другим именем. Иначе они тоже загрузятся.
 - **Твой прогресс** хранится в `LeonidaMap\progress.json`, рядом лежит резервная копия (`progress.json.bak`). Чтобы начать с нуля, закрой игру и удали оба файла.
@@ -94,7 +94,7 @@
 |---|---|
 | Меню и сообщения | полностью |
 | MapGenie | группы и категории на русском, названия и описания на английском |
-| Gamersky | на русский не переведён |
+| Gamersky | группы и категории на русском. Карточки показывают текст MapGenie для того же объекта, а если его нет — английский |
 
 Нашёл ошибку в переводе? Открой [issue](https://github.com/dimouch-design/Leonida-Map-Tracker/issues) или pull request. Как устроены переводы, написано в [TRADUIRE.md](TRADUIRE.md#translating-leonida-map-tracker).
 
