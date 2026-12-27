@@ -2,6 +2,13 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
+## 1.47 — à venir
+
+- **MapGenie a maintenant ce que seul Gamersky avait** : 645 marqueurs de plus, décochés par défaut. Nouveaux groupes « Événements et secrets » (204 événements aléatoires, 83 easter eggs…), « Missions » et « Suppléments » (lieux réels, notes de joueurs, trouvailles non vérifiées) ; zones de chasse et animaux uniques dans « Activités ».
+- **Ce que vous avez fait avec Gamersky passe chez MapGenie**, au premier lancement et dans toutes les langues sauf le chinois : objets trouvés, notes, places, photos, filtres et préréglages. Les fichiers d'avant sont copiés dans `backups\before-1.47-<date>`. Rien n'est effacé : ce qui n'a pas d'équivalent est gardé tel quel. Si vous n'utilisiez que MapGenie, vos filtres ne changent pas.
+- **Guides sous les fiches MapGenie** : banques, bijouteries, prêteurs, laboratoires, opérations des gangs, garages… 195 fiches montrent aussi la marche à suivre de Gamersky, en français et en anglais.
+- **Textes de Gamersky** : des remarques déplacées sur le physique ou la couleur de peau, venues du site d'origine, sont retirées des fiches en français et en anglais.
+
 ## 1.46 — 27 décembre 2026
 
 - **Source Gamersky : les fiches des marqueurs ne sont plus en chinois.** 3 856 des 4 652 marqueurs décrivent un objet que MapGenie a aussi : ils montrent maintenant sa fiche, dans la langue du mod. Les textes propres à Gamersky (événements aléatoires, easter eggs, guides de braquage, opérations des gangs, lieux réels…) sont traduits en anglais et en français ; les autres langues montrent la fiche MapGenie, sinon l'anglais. En chinois, rien ne change.

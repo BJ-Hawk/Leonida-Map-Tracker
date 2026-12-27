@@ -139,6 +139,8 @@ public:
     // is shown at the centre of a circle of this radius that holds it. Everything the player sees of a marker's
     // place (the map, the minimap, routes, tours, distances) goes through shownPos; 0 = the exact spot.
     int searchCircleM = 0;
+    // Every language but Chinese: what was done with Gamersky's markers goes to MapGenie's (gamersky_fold.h)
+    bool foldGamersky = false;
     bool vague(const Marker& m) const { return searchCircleM > 0 && !m.collectedCached && !m.revealed; }
     void shownPos(const Marker& m, double& wx, double& wy) const;
     // Shows this marker's exact spot from now on (this session); false when it is not one shown in a circle
@@ -199,6 +201,8 @@ public:
 
     bool loadPresets(const std::filesystem::path& path);
     bool savePresets(const std::filesystem::path& path) const;
+    // One of the two is held by another program: not read, never written over
+    bool filtersHeld() const { return m_filtersLocked || m_presetsLocked; }
     // Keeps the current filters under this name; the same name (whatever its case) is replaced.
     PresetStored storePreset(const std::wstring& name);
     bool applyPreset(int idx);

@@ -1,4 +1,5 @@
 #include "map_data.h"
+#include "gamersky_fold.h"
 #include "game_progress.h"
 #include "search_circle.h"
 #include "json_mini.h"
@@ -760,6 +761,7 @@ bool MapDataStore::applyMarkerLanguage(const std::filesystem::path& dataDir, con
             m.hideData = false;
         }
     }
+    foldGamersky = !code.empty() && code.rfind("zh", 0) != 0;
     if (code.empty()) return false;
     Json root;
     const bool found = readMarkerTexts(dataDir, code, root);
@@ -812,7 +814,9 @@ bool MapDataStore::saveProgress(int tries) {
     return saved;
 }
 
-bool MapDataStore::restoreProgress(const ProgressCopy& copy, const std::string& stamp) {
+bool MapDataStore::restoreProgress(const ProgressCopy& from, const std::string& stamp) {
+    ProgressCopy copy = from;
+    foldProgress(*this, copy.collected);  // one of before 1.47
     std::lock_guard<std::mutex> lk(m_saveMtx);
     if (!progress.restore(progressPath, copy, stamp)) {
         vh::log("Progress: the copy %s could not be restored, nothing changed", copy.stamp.c_str());
