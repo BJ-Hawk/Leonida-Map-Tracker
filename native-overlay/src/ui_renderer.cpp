@@ -872,7 +872,7 @@ void UiRenderer::renderSetup(ID2D1DeviceContext* dc, OverlayAppState& st, IconAt
     const int columns = choices.size() > 18 ? 3 : choices.size() > 4 ? 2 : 1;
     const int rows = keys ? 4 : static_cast<int>((choices.size() + columns - 1) / columns);
     constexpr float kW = 620.0f, kPad = 34.0f, kTop = 112.0f, kFoot = 92.0f;
-    const float kRow = filter ? 34.0f : 42.0f, kGap = filter ? 6.0f : 9.0f;
+    const float kRow = filter ? (rows > 9 ? 30.0f : 34.0f) : 42.0f, kGap = filter ? 6.0f : 9.0f;
     const float kTextH = filter ? 100.0f : 96.0f;
     const float h = std::min(st.viewH - 40.0f, kTop + kTextH + std::max(4, rows) * (kRow + kGap) + kFoot);
     const float left = (st.viewW - kW) * 0.5f, top = (st.viewH - h) * 0.5f;

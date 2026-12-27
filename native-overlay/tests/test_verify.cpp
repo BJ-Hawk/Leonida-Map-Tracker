@@ -14,6 +14,7 @@
 #include <set>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include <algorithm>
 #include <memory>
@@ -2401,7 +2402,7 @@ int main(int argc, char** argv) {
         }
         {
             // The same object in both sources: MapGenie's text in the language, and back to Chinese
-            CHECK(st.data.gamerskyLinks.size() > 3500);
+            CHECK(st.data.gamerskyLinks.size() > 4500);
             const auto [from, to] = st.data.gamerskyLinks.front();
             const auto& gs = st.data.gamersky.markers[static_cast<size_t>(from)];
             const auto& same = st.data.mapgenie.markers[static_cast<size_t>(to)];
@@ -2438,6 +2439,7 @@ int main(int argc, char** argv) {
             const auto dir = std::filesystem::temp_directory_path() / "leonida_marker_texts";
             std::filesystem::create_directories(dir);
             auto& gs = st.data.gamersky;
+            const auto links = std::exchange(st.data.gamerskyLinks, {});  // only the file's texts here
             CHECK(!gs.markers.empty() && !gs.categories.empty() && !gs.groups.empty());
             const std::string first = std::to_string(gs.markers.front().id);
             { std::ofstream f(dir / "markers.xx.json", std::ios::binary);
@@ -2449,6 +2451,7 @@ int main(int argc, char** argv) {
             for (const auto& marker : st.data.mapgenie.markers) CHECK(marker.wtitleLocal.empty());
             CHECK(!st.data.applyMarkerLanguage(dir, "en"));
             CHECK(gs.markers.front().wtitleLocal.empty() && gs.groups.front().wnameLocal.empty() && gs.categories.front().wnameLocal.empty());
+            st.data.gamerskyLinks = links;
             std::filesystem::remove_all(dir);
         }
         // Every id of every markers.<code>.json exists in mapgenie.json
