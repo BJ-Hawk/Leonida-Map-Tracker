@@ -2344,8 +2344,17 @@ int main(int argc, char** argv) {
                 CHECK(names > 0);
             }
         }
-        // English: no file, the data's own text; switching back gives the same French again
-        CHECK(!st.data.applyMarkerLanguage(dataDir, "en"));
+        // English: MapGenie keeps the data's own text, Gamersky's groups and categories are no longer Chinese (#32)
+        CHECK(st.data.applyMarkerLanguage(dataDir, "en"));
+        {
+            auto english = [](const std::wstring& name) {
+                return !name.empty() && std::all_of(name.begin(), name.end(), [](wchar_t c) { return c < 0x80; });
+            };
+            for (const auto& g : st.data.gamersky.groups) CHECK(english(g.displayName()));
+            for (const auto& c : st.data.gamersky.categories) CHECK(english(c.displayName()));
+            for (const auto& g : st.data.mapgenie.groups) CHECK(g.wnameLocal.empty());
+            for (const auto& c : st.data.mapgenie.categories) CHECK(c.wnameLocal.empty());
+        }
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         CHECK(otis->displayDescription().find(L"black chair") != std::wstring::npos);
         st.data.search(lmap::MapSource::MapGenie, "mural", otis->wx, otis->wy, false, hits, 120, L"");
@@ -2369,12 +2378,21 @@ int main(int argc, char** argv) {
             for (const auto& c : st.data.mapgenie.categories) named += c.wnameLocal.empty() ? 0 : 1;
             CHECK(named >= 100);
         }
-        CHECK(!st.data.applyMarkerLanguage(dataDir, "en"));
+        CHECK(st.data.applyMarkerLanguage(dataDir, "en"));
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         // Russian: every group named, the titles and descriptions stay English
         CHECK(st.data.applyMarkerLanguage(dataDir, "ru"));
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
         for (const auto& g : st.data.mapgenie.groups) CHECK(!g.wnameLocal.empty());
+        // Every language but Chinese names all of Gamersky's groups and categories (#32)
+        for (const char* code : {"en", "fr", "de", "es", "it", "pl", "pt-BR", "ru"}) {
+            CHECK(st.data.applyMarkerLanguage(dataDir, code));
+            auto readable = [](const std::wstring& name) {
+                return !name.empty() && std::none_of(name.begin(), name.end(), [](wchar_t c) { return c >= 0x2E80; });
+            };
+            for (const auto& g : st.data.gamersky.groups) CHECK(readable(g.displayName()));
+            for (const auto& c : st.data.gamersky.categories) CHECK(readable(c.displayName()));
+        }
         // Gamersky's texts come from their own part of the file: an id of both sources is never mixed up
         {
             const auto dir = std::filesystem::temp_directory_path() / "leonida_marker_texts";

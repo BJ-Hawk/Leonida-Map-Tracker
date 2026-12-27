@@ -2,6 +2,10 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
+## 1.45 — à venir
+
+- **Source Gamersky : les groupes et catégories ne sont plus en chinois** (#32). Les 11 groupes et 109 catégories sont traduits en anglais, français, espagnol, italien, polonais, portugais du Brésil et russe, avec les mêmes noms que pour MapGenie quand ils existent ; l'allemand les avait déjà. Les titres et descriptions des marqueurs Gamersky restent en chinois.
+
 ## 1.44 — 26 décembre 2026
 
 - **PengVIn : les icônes du mod s'affichent vraiment sur les repères du jeu, avec VISE** (#28). Le mod joignait VISE, mais ne savait pas lire ses propres images d'icônes sous PengVIn. Essayé en jeu par [ixanza](https://github.com/ixanza). Rien ne change sous Windows.
