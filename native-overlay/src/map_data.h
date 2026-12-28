@@ -73,6 +73,10 @@ struct Marker {
     double ty = 0.0;
     double wx = 0.0;       // calibrated game world coords
     double wy = 0.0;
+    float wz = 0.0f;       // baked 3D ground/rooftop or exact engine 3D elevation when hasWz is true
+    bool hasWz = false;
+    bool exact3d = false;         // wx, wy, wz are exact engine/RPF 3D world coords
+    bool runtimeRefined = false;  // refined in memory during this session by Path-3 runtime native auto-correction
     double ox = 0.0, oy = 0.0;  // the data's own place; wx, wy are the corrected one when moved
     bool moved = false;
     float oz = 0.0f;            // moved: the height the player stood at there
@@ -149,12 +153,26 @@ public:
     bool reveal(const MarkerRef& ref);
 
     bool loadAll(const std::filesystem::path& baseDir);
+    // Recomputes non-surveyed marker/region world coords from normalized tile (tx, ty) when cal != DEFAULT_CAL.
+    void applyCalibration(const Calibration& cal);
 
     // The player's own changes (marker_edits.h) over the data: all of them, or one marker's. False: no such marker
     static constexpr double kMaxMoveM = 2000.0;  // farther: a file changed by hand, or damaged
     void applyEdits(const MarkerEdits& edits);
     bool applyEdit(const std::string& key, const MarkerEdit* edit);
     MarkerRef refOf(const std::string& key) const;
+
+    struct RuntimeRefineResult {
+        bool updated = false;
+        std::string progressKey;
+        std::string twinKey;
+        double dxy = 0.0;
+        double dz = 0.0;
+    };
+    // Updates a non-surveyed marker in memory to a runtime-refined 3D position, recomputes DEFAULT_CAL (tx, ty)
+    // and spatial grids, and mirrors to any consistent gs <-> mg twin within maxTwinGapM.
+    RuntimeRefineResult applyRuntimeRefinement(const std::string& key, double wx, double wy, float wz,
+                                               double maxTwinGapM = 45.0);
 
     // The districts of the progress by district (data/districts.txt): each groups places of MapGenie, and a
     // marker counted in the game's 100% belongs to the one of the nearest place.
@@ -270,6 +288,9 @@ public:
         bool vague = false;  // wx, wy are the centre of its search circle (searchCircleM)
         std::string title;   // its name as the card shows it, UTF-8
         bool collected = false;
+        float wz = 0.0f;     // marker's baked/exact/runtime-refined 3D elevation
+        bool hasWz = false;
+        bool exact3d = false;
     };
     void nearestUncollected(MapSource activeSource, double wx, double wy, double maxDist,
                             size_t maxCount, std::vector<NearbyMarker>& out) const;
@@ -338,7 +359,10 @@ private:
     void applyDistrictLanguage(const std::string& code);
     std::string m_markerLangCode;
     mutable std::unordered_map<std::string, MarkerRef> m_keyIndex;  // built on first use
+    mutable std::unordered_map<std::string, std::vector<std::string>> m_twinKeys;
+    mutable bool m_twinIndexBuilt = false;
     void ensureKeyIndex() const;
+    void ensureTwinIndex() const;
 };
 
 }  // namespace lmap

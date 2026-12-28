@@ -48,6 +48,8 @@
 #include "../src/tile_manager.h"
 #include "../src/setup_guide.h"
 #include "../src/teleport_plan.h"
+#include "../src/runtime_3d_refine.h"
+#include "../src/object_pool_scan.h"
 #include "../src/update_check.h"
 #include "../src/ui_renderer.h"
 #include "../src/vicehook_dyn.h"
@@ -5604,9 +5606,440 @@ int main(int argc, char** argv) {
 
         put(vp + 0x1ABF4, uint8_t{0});  // one missed look
         CHECK(reader.pollSynced(10.02, 40, mapSnap) && mapSnap.active && mapSnap.cursorX == 900.0f);
+
+        // 3D pause-map heightmap (mapCam + 0x280): sparse row spans (including negative modular dataOffset on row 0),
+        // bilinear sampling, interior flattening (mapCam + 0x3CC), flatZ override (mapCam + 0x48A), and header caching.
+        put(vp + 0x1ABF4, uint8_t{1});
+        uint8_t *hdr = heap + 0x3000, *rows = heap + 0x3100, *samples = heap + 0x3200;
+        // 4x3 grid, cell = 10x10 m, min = (100, 200), z in [-10 .. +245] (zRange = 255 -> 1.0 m per byte!)
+        put(hdr + 0x00, uint16_t{4});
+        put(hdr + 0x02, uint16_t{3});
+        put(hdr + 0x04, 100.0f);
+        put(hdr + 0x08, 200.0f);
+        put(hdr + 0x0C, -10.0f);
+        put(hdr + 0x20, rows);
+        put(hdr + 0x30, samples);
+        // Row 0: xStart=1, xCount=2, dataOffset=-1 -> samples[0..1] = {20, 40} (z = 10, 30); x=0,3 -> defaultByte=10 (z=0)
+        put(rows + 0x00, uint16_t{1}); put(rows + 0x02, uint16_t{2}); put(rows + 0x04, int32_t{-1});
+        // Row 1: xStart=1, xCount=2, dataOffset=+1 -> samples[2..3] = {60, 100} (z = 50, 90)
+        put(rows + 0x08, uint16_t{1}); put(rows + 0x0A, uint16_t{2}); put(rows + 0x0C, int32_t{1});
+        // Row 2: empty ocean row (xCount=0)
+        put(rows + 0x10, uint16_t{0}); put(rows + 0x12, uint16_t{0}); put(rows + 0x14, int32_t{0});
+        samples[0] = 20; samples[1] = 40; samples[2] = 60; samples[3] = 100;
+
+        uint8_t* sampler = cam + 0x280;
+        put(sampler + 0x00, hdr);
+        put(sampler + 0x08, 10.0f);
+        put(sampler + 0x0C, 10.0f);
+        put(sampler + 0x10, 0.1f);
+        put(sampler + 0x14, 0.1f);
+        put(sampler + 0x20, 255.0f);
+        put(sampler + 0x24, uint8_t{10});  // defaultByte=10 -> z = -10 + 255*(10/255) = 0.0f
+        put(sampler + 0x28, 0.0f);         // defaultZ = 0.0f
+        put(sampler + 0x2C, uint8_t{1});   // ready = 1
+        put(cam + 0x300, 120.0f);
+        put(cam + 0x304, 210.0f);
+        put(cam + 0x308, 42.5f);
+
+        lmap::NativeMapSnapshot hSnap;
+        CHECK(reader.poll(hSnap) && hSnap.active && hSnap.heightGrid && hSnap.heightGrid->valid);
+        const auto* firstGridPtr = hSnap.heightGrid.get();
+        // Exact cell center (x=1, y=0) is wx = 100 + (1 + 0.5)*10 = 115, wy = 200 + 0.5*10 = 205 -> z = 10.0
+        float hz = -999.0f;
+        CHECK(hSnap.sampleTerrainZ(115.0, 205.0, hz) && std::fabs(hz - 10.0f) < 1e-4f);
+        // Midpoint between (1,0)=10, (2,0)=30, (1,1)=50, (2,1)=90 at wx=120, wy=210 -> (10+30+50+90)/4 = 45.0
+        CHECK(hSnap.sampleTerrainZ(120.0, 210.0, hz) && std::fabs(hz - 45.0f) < 1e-4f);
+        // Sparse span outside [xStart, xStart+xCount) at x=0, y=0 (wx=105, wy=205) -> defaultByte -> z = 0.0
+        CHECK(hSnap.sampleTerrainZ(105.0, 205.0, hz) && std::fabs(hz - 0.0f) < 1e-4f);
+        // Out of grid bounds -> defaultZ = 0.0
+        CHECK(hSnap.sampleTerrainZ(-5000.0, 9000.0, hz) && std::fabs(hz - 0.0f) < 1e-4f);
+        // Cached pointer reused across polls while hdrPtr is unchanged
+        lmap::NativeMapSnapshot hSnap2;
+        CHECK(reader.poll(hSnap2) && hSnap2.heightGrid.get() == firstGridPtr);
+        // Interior pause map (mapCam + 0x3CC == 1) flattens to zPlane
+        put(cam + 0x3CC, uint8_t{1});
+        put(cam + 0x308, 17.5f);
+        CHECK(reader.poll(hSnap2) && hSnap2.inInterior && hSnap2.sampleTerrainZ(120.0, 210.0, hz) && std::fabs(hz - 17.5f) < 1e-4f);
+        put(cam + 0x3CC, uint8_t{0});
+        // Flat Z override (mapCam + 0x48A == 1 -> mapCam + 0x2A8)
+        put(cam + 0x48A, uint8_t{1});
+        put(cam + 0x2A8, 33.0f);
+        CHECK(reader.poll(hSnap2) && hSnap2.hasFlatZ && hSnap2.sampleTerrainZ(120.0, 210.0, hz) && std::fabs(hz - 33.0f) < 1e-4f);
+        put(cam + 0x48A, uint8_t{0});
+
         VirtualFree(heap, 0, MEM_RELEASE);
         VirtualFree(base, 0, MEM_RELEASE);
-        std::printf("[PASS] Map cursor of the game: read from its place, on a still map too\n");
+        std::printf("[PASS] Map cursor & 3D MapHeightGrid (mapCam+0x280): SEH capture, sparse spans, bilinear & interior rules\n");
+    }
+
+    // 3D marker elevation resolution, tilted projection vs flat zPlane, hit-testing, calibration & MinimapTarget Z/offset parity
+    {
+        // 1. Verify baked "wz" and RPF9/engine "exact3d" parsed across real MapGenie & Gamersky datasets
+        size_t mgWithWz = 0, gsWithWz = 0, mgExact3d = 0, gsExact3d = 0;
+        for (const auto& m : st.data.mapgenie.markers) {
+            if (m.hasWz && std::isfinite(m.wz)) ++mgWithWz;
+            if (m.exact3d) { CHECK(m.hasWz && std::isfinite(m.wz)); ++mgExact3d; }
+        }
+        for (const auto& m : st.data.gamersky.markers) {
+            if (m.hasWz && std::isfinite(m.wz)) ++gsWithWz;
+            if (m.exact3d) { CHECK(m.hasWz && std::isfinite(m.wz)); ++gsExact3d; }
+        }
+        CHECK(mgWithWz >= 4990 && gsWithWz >= 4640);
+        CHECK(mgExact3d >= 4200 && gsExact3d >= 3900);
+
+        // 2. Verify resolveMarkerElevation priority rules
+        auto grid = std::make_shared<lmap::MapHeightGrid>();
+        grid->gridW = 2; grid->gridH = 2;
+        grid->minX = 0.0f; grid->minY = 0.0f; grid->minZ = 0.0f;
+        grid->cellW = 10.0f; grid->cellH = 10.0f;
+        grid->invCellW = 0.1f; grid->invCellH = 0.1f;
+        grid->zRange = 255.0f; grid->defaultByte = 12; grid->defaultZ = 12.0f;
+        grid->rows = {{0, 2, 0}, {0, 2, 2}};
+        grid->samples = {20, 20, 20, 20};  // uniform terrain gridZ = 20.0 m
+        grid->valid = true;
+
+        lmap::Marker mk{};
+        mk.wx = 10.0; mk.wy = 10.0;
+        mk.hasWz = true; mk.wz = 22.0f;  // street-level baked wz within 4 m of terrain -> gridZ (20.0) wins
+        bool known = false;
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 20.0f) < 1e-4f && known);
+        mk.wz = 55.0f;  // rooftop / Base Jump > gridZ + 4 m -> baked rooftop wz (55.0) wins
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 55.0f) < 1e-4f && known);
+        mk.moved = true; mk.oz = 31.5f;  // surveyed oz wins over both rooftop wz and gridZ
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 31.5f) < 1e-4f && known);
+        // Vague search circle: uses terrain gridZ at circle center without leaking exact oz or rooftop wz
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, true, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 20.0f) < 1e-4f && known);
+        // Interior pause map: flattens to zPlane fallback (7.0)
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), true, false, 0.0f, 7.0f, &known) - 7.0f) < 1e-4f && known);
+        // Without live grid: falls back to oz / baked wz, then fallbackZ
+        mk.moved = false;
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, nullptr, false, false, 0.0f, 7.0f, &known) - 55.0f) < 1e-4f && known);
+        mk.hasWz = false;
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, nullptr, false, false, 0.0f, 7.0f, &known) - 7.0f) < 1e-4f && !known);
+
+        // 2b. Exact engine 3D (mk.exact3d = true) preserves indoor floor, mid-level deck (< gridZ), mid-air & seafloor (-105 m) over liveGrid
+        mk.hasWz = true;
+        mk.exact3d = true;
+        mk.wz = 148.25f;  // 37th-floor indoor collectible above street gridZ=20
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 148.25f) < 1e-4f && known);
+        mk.wz = 8.5f;     // parking deck / lower floor below gridZ=20 -> exact3d still wins over liveGrid!
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 8.5f) < 1e-4f && known);
+        mk.wz = -105.0f;  // deep seafloor meteorite/doubloon below -100 m -> exact3d wins over water surface gridZ!
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - (-105.0f)) < 1e-4f && known);
+        // Vague search circle never leaks exact3d indoor/seafloor height; surveyed oz and interior zPlane still override exact3d
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, true, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 20.0f) < 1e-4f && known);
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), true, false, 0.0f, 7.0f, &known) - 7.0f) < 1e-4f && known);
+        mk.moved = true; mk.oz = 31.5f;
+        CHECK(std::fabs(lmap::resolveMarkerElevation(mk, false, 10.0, 10.0, grid.get(), false, false, 0.0f, 5.0f, &known) - 31.5f) < 1e-4f && known);
+        mk.moved = false; mk.exact3d = false;
+
+        // 3. Tilted 3D pause-map projection & Direct2D render + mouse hover hit-testing parity
+        lmap::NativeMapSnapshot tilt{};
+        tilt.active = true;
+        tilt.vpW = 1920.0f;
+        tilt.vpH = 1080.0f;
+        tilt.zPlane = 10.0f;
+        tilt.fullComposite.c[0][0] = 1.0f;
+        tilt.fullComposite.c[3][0] = 960.0f;
+        tilt.fullComposite.c[1][1] = -1.0f;
+        tilt.fullComposite.c[2][1] = -0.5f;  // +2 m elevation shifts pin 1 px UP screen
+        tilt.fullComposite.c[3][1] = 540.0f;
+        tilt.fullComposite.c[3][3] = 1.0f;
+
+        float flatSx = 0.0f, flatSy = 0.0f, elevSx = 0.0f, elevSy = 0.0f;
+        CHECK(tilt.projectWorldToDip(100.0, 0.0, 1920.0f, 1080.0f, flatSx, flatSy));
+        CHECK(tilt.projectWorldToDip(100.0, 0.0, 90.0, 1920.0f, 1080.0f, elevSx, elevSy));
+        CHECK(std::fabs(flatSx - 1060.0f) < 1e-4f && std::fabs(flatSy - 535.0f) < 1e-4f);
+        CHECK(std::fabs(elevSx - 1060.0f) < 1e-4f && std::fabs(elevSy - 495.0f) < 1e-4f);  // 40 DIP higher than flat zPlane!
+
+        // Render an elevated marker on the tilted map and confirm visiblePins & hover picking land at (elevSx, elevSy)
+        lmap::OverlayAppState tiltSt;
+        tiltSt.cfg.source = lmap::MapSource::MapGenie;
+        tiltSt.cfg.overlayEnabled = true;
+        tiltSt.nativeMap = tilt;
+        auto& ds = tiltSt.data.mapgenie;
+        ds.loaded = true;
+        ds.source = lmap::MapSource::MapGenie;
+        lmap::CategoryGroup grp{}; grp.id = 1; grp.name = "G"; grp.wname = L"G"; grp.categoryIndices = {0};
+        lmap::Category cat{}; cat.id = 1; cat.name = "C"; cat.wname = L"C"; cat.enabled = true; cat.totalCount = 1;
+        ds.groups = {grp};
+        ds.categories = {cat};
+        ds.catIdToIndex[1] = 0;
+        lmap::Marker pin{};
+        pin.id = 42; pin.source = lmap::MapSource::MapGenie; pin.catId = 1; pin.catIndex = 0;
+        pin.progressKey = "mg:42"; pin.title = "Roof Pin"; pin.wtitle = L"Roof Pin";
+        pin.tx = 0.5; pin.ty = 0.5; pin.wx = 100.0; pin.wy = 0.0; pin.ox = 100.0; pin.oy = 0.0;
+        pin.wz = 90.0f; pin.hasWz = true;
+        ds.markers = {pin};
+        ds.buildWorldGrid();
+
+        ui.render(d2dCtx.Get(), tiltSt, icons, tel, 1920.0f, 1080.0f);
+        CHECK(tiltSt.visiblePins.size() == 1);
+        CHECK(std::fabs(tiltSt.visiblePins[0].sx - 1060.0f) < 1e-3f && std::fabs(tiltSt.visiblePins[0].sy - 495.0f) < 1e-3f);
+
+        lmap::InputController tiltInput;
+        tiltInput.onMouseMove(tiltSt, 1060.0f, 535.0f);  // old flat-zPlane spot (40 DIP below true 3D spot): NOT hovered!
+        CHECK(!tiltSt.hoveredMarker.valid());
+        tiltInput.onMouseMove(tiltSt, 1060.0f, 495.0f);  // true 3D projected spot: hovered!
+        CHECK(tiltSt.hoveredMarker == (lmap::MarkerRef{lmap::MapSource::MapGenie, 0}));
+
+        // 4. underGameBlip + offsetWx/offsetWy + setGamePins(gameBlipSpotZs) + pickRaisedSpot(baseZs) + MinimapTarget wz parity
+        tiltSt.cfg.offsetWx = 25.0;
+        tiltSt.cfg.offsetWy = -15.0;
+        const uint64_t pinMarkerId = std::hash<std::string>{}(ds.markers[0].progressKey);
+        tiltSt.gameBlipTargetZs[pinMarkerId] = 90.0f;
+        tiltSt.setGamePins({{pinMarkerId, 125.0f, -15.0f}});
+        CHECK(tiltSt.underGameBlip(ds.markers[0]));
+        CHECK(tiltSt.gameBlipSpotZs.size() == 1 && std::fabs(tiltSt.gameBlipSpotZs[0] - 90.0f) < 1e-4f);
+        float raisedH = 0.0f;
+        // Blip lifted 40 m above its baseZ=90 (total Z=130 -> sy = 540 - (-15) - 0.5*130 = 490; sx = 960 + 125 = 1085)
+        CHECK(lmap::pickRaisedSpot(tilt, 1920.0f, 1080.0f, 1085.0f, 490.0f,
+                                   tiltSt.gameBlipSpots, 30.0f, 150.0f, 18.0f, &raisedH, &tiltSt.gameBlipSpotZs) == 0);
+        CHECK(std::fabs(raisedH - 40.0f) < 1.0f);
+
+        lmap::SharedBridge::MinimapTarget mt;
+        mt.wx = 125.0; mt.wy = -15.0;
+        mt.wz = tiltSt.resolveMarkerWorldZ(ds.markers[0], mt.wx, mt.wy, nullptr, 0.0f, &mt.hasWz);
+        CHECK(mt.hasWz && std::fabs(mt.wz - 90.0f) < 1e-4f);
+
+        // 5. Runtime Config::cal recomputation (applyCalibration) & exact3d JSON parsing
+        lmap::Marker exactPin = pin;
+        exactPin.id = 43; exactPin.progressKey = "mg:43";
+        exactPin.wx = -512.345; exactPin.wy = 234.567; exactPin.ox = exactPin.wx; exactPin.oy = exactPin.wy;
+        exactPin.wz = -92.5f; exactPin.hasWz = true; exactPin.exact3d = true;
+        ds.markers.push_back(exactPin);
+        ds.buildWorldGrid();
+
+        lmap::Calibration customCal{};
+        CHECK(customCal.isDefault());
+        tiltSt.data.applyCalibration(customCal);
+        CHECK(std::fabs(ds.markers[0].wx - 100.0) < 1e-6);
+        CHECK(std::fabs(ds.markers[1].wx - (-512.345)) < 1e-6 && std::fabs(ds.markers[1].wy - 234.567) < 1e-6);
+        customCal.bx += 0.0030496009474;  // shifts tile->world X by -100 m on non-exact3d web-tile markers only
+        CHECK(!customCal.isDefault());
+        double expectWx = 0.0, expectWy = 0.0;
+        customCal.tile01ToWorld(0.5, 0.5, expectWx, expectWy);
+        const uint64_t revBeforeCal = tiltSt.data.collectionRevision;
+        tiltSt.data.applyCalibration(customCal);
+        CHECK(tiltSt.data.collectionRevision == revBeforeCal + 1);
+        CHECK(std::fabs(ds.markers[0].wx - expectWx) < 1e-4 && std::fabs(ds.markers[0].wy - expectWy) < 1e-4);
+        CHECK(std::fabs(ds.markers[1].wx - (-512.345)) < 1e-6 && std::fabs(ds.markers[1].wy - 234.567) < 1e-6);
+
+        // MinimapTarget wz uses exact3d seafloor (-92.5 m) even when liveGrid says 20.0 m
+        lmap::SharedBridge::MinimapTarget mtExact;
+        mtExact.wx = 10.0; mtExact.wy = 10.0;
+        mtExact.wz = tiltSt.resolveMarkerWorldZ(ds.markers[1], mtExact.wx, mtExact.wy, grid.get(), 0.0f, &mtExact.hasWz);
+        CHECK(mtExact.hasWz && std::fabs(mtExact.wz - (-92.5f)) < 1e-4f);
+
+        // Skyscraper blip lifted +240 m above a low-floor exact3d pin (baseZ=5 -> Z=245 -> sy = 540 - 0 - 0.5*245 = 417.5; sx = 960 + 100 = 1060)
+        std::vector<std::pair<double, double>> tallSpots = {{100.0, 0.0}};
+        std::vector<float> tallBaseZs = {5.0f};
+        float tallH = 0.0f;
+        CHECK(lmap::pickRaisedSpot(tilt, 1920.0f, 1080.0f, 1060.0f, 417.5f,
+                                   tallSpots, 60.0f, 320.0f, 18.0f, &tallH, &tallBaseZs) == 0);
+        CHECK(std::fabs(tallH - 240.0f) < 1.0f);
+
+        // Dataset::loadFromJson parses optional "exact3d": true / false
+        {
+            const auto tmpJson = std::filesystem::temp_directory_path() / "leonida_exact3d_parse_test.json";
+            {
+                std::ofstream jf(tmpJson, std::ios::binary);
+                jf << "{\"groups\":[{\"id\":1,\"name\":\"G\",\"color\":\"38e8ff\",\"categories\":[{\"id\":10,\"name\":\"C\",\"color\":\"38e8ff\",\"iconRect\":[0,0,16,16]}]}],"
+                   << "\"regions\":[],\"markers\":["
+                   << "{\"id\":1,\"catId\":10,\"title\":\"Exact\",\"desc\":\"\",\"tx\":0.5,\"ty\":0.5,\"wx\":-123.45,\"wy\":678.9,\"wz\":145.5,\"exact3d\":true},"
+                   << "{\"id\":2,\"catId\":10,\"title\":\"Baked\",\"desc\":\"\",\"tx\":0.5,\"ty\":0.5,\"wx\":10.0,\"wy\":20.0,\"wz\":3.2}"
+                   << "]}\n";
+            }
+            lmap::ProgressStore emptyProg;
+            lmap::Dataset parsedDs;
+            CHECK(parsedDs.loadFromJson(tmpJson, lmap::MapSource::MapGenie, emptyProg));
+            CHECK(parsedDs.markers.size() == 2);
+            CHECK(parsedDs.markers[0].exact3d && parsedDs.markers[0].hasWz && std::fabs(parsedDs.markers[0].wz - 145.5f) < 1e-4f);
+            CHECK(!parsedDs.markers[1].exact3d && parsedDs.markers[1].hasWz && std::fabs(parsedDs.markers[1].wz - 3.2f) < 1e-4f);
+            std::filesystem::remove(tmpJson);
+        }
+
+        std::printf("[PASS] 3D marker elevation: baked wz, priority rules, tilted D2D projection/hit-test, blip Z/offset & calibration\n");
+    }
+
+    // Path-3 Safe Runtime 3D Auto-Correction: ABI alignment/slots, per-channel clamping, underwater Z guard, twin mirror & save-reload reset
+    {
+        static_assert(alignof(vh::AlignedVector3) >= 16 && sizeof(vh::AlignedVector3) == 16);
+        vh::AlignedVector3 stackAligned{};
+        CHECK((reinterpret_cast<uintptr_t>(&stackAligned) & 0xFu) == 0u);
+
+        // 1. Verify ViceHook native wrapper ABI slots, 16-byte vmovaps pointer alignment, 64-bit model hash, and 0ull padding slot
+        {
+            static uint64_t lastNativeId = 0;
+            static std::vector<uint64_t> pushedSlots;
+            static uint64_t retSlots[2] = {0, 0};
+            static bool abiOk = true;
+            abiOk = true;
+            const vh::Api savedApi = vh::api();
+            vh::api().nativeInit = +[](uint64_t id) { lastNativeId = id; pushedSlots.clear(); };
+            vh::api().nativePush64 = +[](uint64_t v) { pushedSlots.push_back(v); };
+            vh::api().nativeCall = +[]() -> uint64_t* {
+                if (lastNativeId == vh::natives::ID_COLLECTABLE_GET_DATA_GUID && pushedSlots.size() == 3) {
+                    abiOk = abiOk && ((pushedSlots[2] & 0xFu) == 0u);
+                    auto* outG = reinterpret_cast<vh::AlignedEntity*>(pushedSlots[2]);
+                    outG->a = 0x1122334455667788ull;
+                    outG->b = 0x99AABBCCDDEEFF00ull;
+                    retSlots[0] = 1;
+                } else if (lastNativeId == vh::natives::ID_GET_PROP_WORLD_POSITION && pushedSlots.size() == 3) {
+                    abiOk = abiOk && ((pushedSlots[2] & 0xFu) == 0u);  // MANDATORY 16B alignment for vmovaps [rsi], xmm0!
+                    auto* outP = reinterpret_cast<vh::AlignedVector3*>(pushedSlots[2]);
+                    outP->x = -510.25f; outP->y = 220.5f; outP->z = 14.75f;
+                    retSlots[0] = 1;
+                } else if (lastNativeId == vh::natives::ID_COLLECTABLE_GET_SPAWN_MODEL && pushedSlots.size() == 1) {
+                    retSlots[0] = 0xDEADBEEF87654321ull;  // full 64-bit model hash!
+                } else if (lastNativeId == vh::natives::ID_GET_CLOSEST_OBJECT_OF_TYPE) {
+                    abiOk = abiOk && (pushedSlots.size() == 6) &&
+                            (pushedSlots[3] == 0xDEADBEEF87654321ull) &&
+                            (pushedSlots[4] == 0ull) &&  // unread 8B padding cell at +0x20!
+                            (pushedSlots[5] == 0ull);    // BOOL isMission = FALSE at +0x28!
+                    retSlots[0] = 0xABCDEF01ull;
+                    retSlots[1] = 0x23456789ull;
+                } else if (lastNativeId == vh::natives::ID_GET_LOCATION_BLIP_COORDS && pushedSlots.size() == 2) {
+                    const vh::Vector3 v{-400.5f, 150.25f, 9.5f, 0.0f};
+                    std::memcpy(retSlots, &v, sizeof(v));
+                }
+                return retSlots;
+            };
+
+            vh::Entity g{};
+            CHECK(vh::natives::collectableGetDataGuid(0x12345678u, vh::natives::kCollectableFieldGuid, &g));
+            CHECK(g.a == 0x1122334455667788ull && g.b == 0x99AABBCCDDEEFF00ull);
+            vh::Vector3 p{};
+            CHECK(vh::natives::getPropWorldPosition(g, &p));
+            CHECK(std::fabs(p.x - (-510.25f)) < 1e-4f && std::fabs(p.z - 14.75f) < 1e-4f);
+            CHECK(vh::natives::collectableGetSpawnModel(0x12345678u) == 0xDEADBEEF87654321ull);
+            const vh::Object obj = vh::natives::getClosestObjectOfType(vh::Vector3{1.0f, 2.0f, 3.0f, 0.0f}, 15.0f, 0xDEADBEEF87654321ull, FALSE);
+            CHECK(obj.a == 0xABCDEF01ull && obj.b == 0x23456789ull);
+            const vh::Vector3 loc = vh::natives::getLocationBlipCoords(0xCAFEBABEu, 0u);
+            CHECK(std::fabs(loc.x - (-400.5f)) < 1e-4f && std::fabs(loc.z - 9.5f) < 1e-4f);
+            vh::api() = savedApi;
+            CHECK(abiOk);
+        }
+
+        // 2. Per-channel bounds, zero-sentinel, sanity-radius clamping, underwater positive-Z guard & jitter threshold
+        using lmap::RefineChannel;
+        using lmap::RefineVerdict;
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, 0.0, 0.0, 0.0f) == RefineVerdict::RejectInvalid);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, -12000.0, 200.0, 10.0f) == RefineVerdict::RejectInvalid);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, 100.0, 200.0, 650.0f) == RefineVerdict::RejectInvalid);
+        // Channel 1 (GuidProp <= 20 m, jitter < 0.05 m)
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, 119.5, 200.0, 12.0f) == RefineVerdict::Accepted);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, 120.5, 200.0, 10.0f) == RefineVerdict::RejectTooFar);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::GuidProp, 100.0, 200.0, 10.0f, true, 100.02, 200.01, 10.01f) == RefineVerdict::SettledNoChange);
+        // Channel 2 (SpawnModel <= 15 m 3D sphere, jitter < 0.05 m)
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::SpawnModel, 100.0, 200.0, 10.0f, true, 110.0, 200.0, 18.0f) == RefineVerdict::Accepted);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::SpawnModel, 100.0, 200.0, 10.0f, true, 106.0, 200.0, 24.0f) == RefineVerdict::RejectTooFar);  // hypot(6,14)=15.23 > 15 m (wrong floor!)
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::SpawnModel, 100.0, 200.0, 10.0f, true, 115.5, 200.0, 10.0f) == RefineVerdict::RejectTooFar);
+        // Channel 3 (Location <= 25 m, jitter < 0.10 m, underwater wz < -2.0 m rejects z >= 0.0 m)
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, 100.0, 200.0, 10.0f, true, 124.5, 200.0, 11.0f) == RefineVerdict::Accepted);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, 100.0, 200.0, 10.0f, true, 125.5, 200.0, 10.0f) == RefineVerdict::RejectTooFar);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, 100.0, 200.0, 10.0f, true, 100.05, 200.04, 10.02f) == RefineVerdict::SettledNoChange);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, -3000.0, -7000.0, -21.0f, true, -3002.0, -7001.0, 20.0f) == RefineVerdict::RejectUnderwaterSentinel);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, -3000.0, -7000.0, -21.0f, true, -3002.0, -7001.0, 0.0f) == RefineVerdict::RejectUnderwaterSentinel);
+        CHECK(lmap::evaluateRuntime3dCandidate(RefineChannel::Location, -3000.0, -7000.0, -21.0f, true, -3002.0, -7001.0, -22.5f) == RefineVerdict::Accepted);
+
+        // 3. Runtime3dRefiner state machine: rate-limiting, one-shot caching, exclusion & save-reload reset
+        lmap::Runtime3dRefiner refiner;
+        refiner.setTargets({
+            {0xAA01u, 'c', "mg:101", 100.0, 100.0, 5.0f, true},   // GUID AHOL prop
+            {0xBB01u, 'c', "mg:102", 105.0, 100.0, 12.0f, true},  // SpawnModel 1
+            {0xBB02u, 'c', "mg:103", 108.0, 100.0, 12.0f, true},  // SpawnModel 2
+            {0xBB03u, 'c', "mg:104", 110.0, 100.0, 12.0f, true},  // SpawnModel 3 (rate-limited to next tick!)
+            {0xCC01u, 'r', "mg:105", 120.0, 100.0, 3.0f, true},   // Robbery location
+            {0xCC02u, 'r', "mg:106", 122.0, 100.0, -21.0f, true}, // Underwater location with +20m buoy sentinel
+        });
+        int modelSnapCalls = 0, locCalls = 0;
+        bool radiusOk = true;
+        lmap::Runtime3dNatives mock{};
+        mock.hasGuidProp = mock.hasSpawnModel = mock.hasLocation = true;
+        mock.getGuid = [](uint32_t h, vh::Entity& g) {
+            if (h == 0xAA01u) { g = {1, 2}; return true; }
+            return false;
+        };
+        mock.getPropPos = [](const vh::Entity&, vh::Vector3& out) {
+            out = {102.5f, 101.0f, 6.25f, 0.0f};
+            return true;
+        };
+        mock.getSpawnModel = [](uint32_t h) -> uint64_t {
+            return (h == 0xBB01u || h == 0xBB02u || h == 0xBB03u) ? 0x10000000FULL : 0ULL;
+        };
+        mock.snapClosestModel = [&](const vh::Vector3& c, float r, uint64_t, vh::Vector3& out) -> bool {
+            radiusOk = radiusOk && (std::fabs(r - 15.0f) < 1e-4f);
+            ++modelSnapCalls;
+            out = {c.x + 1.5f, c.y - 0.5f, c.z + 0.75f, 0.0f};
+            return true;
+        };
+        mock.getLocationPos = [&](uint32_t h, vh::Vector3& out) {
+            ++locCalls;
+            if (h == 0xCC02u) out = {122.5f, 100.5f, 20.0f, 0.0f};  // surface sentinel over -21 m -> rejected!
+            else out = {123.0f, 101.5f, 4.25f, 0.0f};
+            return true;
+        };
+
+        std::vector<lmap::RuntimeRefinedCoord> refined;
+        std::unordered_set<uint32_t> excluded = {0xBB02u};  // excluded (already collected) -> never probed!
+        refiner.tick(1000, 100.0, 100.0, 5.0, mock, excluded, refined);
+        // Tick 1 at t=1000ms: AA01 (guid), BB01 & BB03 (2 model probes; BB02 excluded!), CC01 (loc accepted; CC02 underwater sentinel rejected)
+        CHECK(radiusOk && modelSnapCalls == 2 && locCalls == 2 && refined.size() == 4);
+        // Tick before 500ms interval (t=1200ms): no-op
+        refined.clear();
+        refiner.tick(1200, 100.0, 100.0, 5.0, mock, excluded, refined);
+        CHECK(modelSnapCalls == 2 && locCalls == 2 && refined.empty());
+        // Tick 2 at t=1600ms: all nearby non-excluded items already one-shot settled/visited -> zero extra probes!
+        refiner.tick(1600, 100.0, 100.0, 5.0, mock, excluded, refined);
+        CHECK(modelSnapCalls == 2 && locCalls == 2 && refined.empty());
+        // Save reload resetSession(): restores baseline and clears per-session caches!
+        refiner.resetSession();
+        excluded.clear();
+        refiner.tick(2500, 100.0, 100.0, 5.0, mock, excluded, refined);
+        CHECK(modelSnapCalls == 4 && refined.size() == 4);  // 2 of the 3 SpawnModels + GUID + CC01; BB03 probed on next tick!
+        refined.clear();
+        refiner.tick(3100, 100.0, 100.0, 5.0, mock, excluded, refined);
+        CHECK(modelSnapCalls == 5 && refined.size() == 1);
+
+        // 4. MapDataStore::applyRuntimeRefinement: live marker update, grid rebuild, consistent twin mirror (<= 45 m), survey protection
+        lmap::MapDataStore rStore;
+        rStore.mapgenie.loaded = rStore.gamersky.loaded = true;
+        rStore.mapgenie.source = lmap::MapSource::MapGenie;
+        rStore.gamersky.source = lmap::MapSource::Gamersky;
+        lmap::Marker mgM{}, gsClose{}, gsFar{}, mgMoved{};
+        mgM.id = 500; mgM.source = lmap::MapSource::MapGenie; mgM.progressKey = "mg:500";
+        mgM.wx = -500.0; mgM.wy = 300.0; mgM.ox = -500.0; mgM.oy = 300.0; mgM.wz = 4.0f; mgM.hasWz = true;
+        lmap::Calibration{}.worldToTile01(mgM.wx, mgM.wy, mgM.tx, mgM.ty);
+        mgMoved = mgM; mgMoved.id = 501; mgMoved.progressKey = "mg:501"; mgMoved.moved = true; mgMoved.oz = 9.0f;
+        gsClose.id = 600; gsClose.source = lmap::MapSource::Gamersky; gsClose.progressKey = "gs:600";
+        gsClose.wx = -508.0; gsClose.wy = 305.0; gsClose.ox = -508.0; gsClose.oy = 305.0; gsClose.wz = 4.0f; gsClose.hasWz = true;
+        lmap::Calibration{}.worldToTile01(gsClose.wx, gsClose.wy, gsClose.tx, gsClose.ty);
+        gsFar = gsClose; gsFar.id = 601; gsFar.progressKey = "gs:601"; gsFar.wx = -600.0;  // 100 m away (> 45 m): NOT mirrored
+        rStore.mapgenie.markers = {mgM, mgMoved};
+        rStore.gamersky.markers = {gsClose, gsFar};
+        rStore.mapgenie.grid[std::clamp(static_cast<int>(mgM.ty * 64), 0, 63) * 64 + std::clamp(static_cast<int>(mgM.tx * 64), 0, 63)].push_back(0);
+        rStore.gamersky.grid[std::clamp(static_cast<int>(gsClose.ty * 64), 0, 63) * 64 + std::clamp(static_cast<int>(gsClose.tx * 64), 0, 63)].push_back(0);
+        rStore.mapgenie.buildWorldGrid();
+        rStore.gamersky.buildWorldGrid();
+        rStore.gamerskyLinks = {{0, 0}, {1, 0}};  // gs:600 (9.4m) and gs:601 (100m) linked to mg:500
+
+        // Surveyed marker (m.moved == true) is never overwritten by runtime auto-correction
+        CHECK(!rStore.applyRuntimeRefinement("mg:501", -495.0, 302.0, 7.5f).updated);
+        CHECK(std::fabs(rStore.mapgenie.markers[1].wx - (-500.0)) < 1e-6);
+
+        const uint64_t revBeforeRef = rStore.collectionRevision;
+        const auto app = rStore.applyRuntimeRefinement("mg:500", -496.5, 302.25, 11.75f);
+        CHECK(app.updated && app.progressKey == "mg:500" && app.twinKey == "gs:600" && rStore.collectionRevision == revBeforeRef + 1);
+        const auto& uMg = rStore.mapgenie.markers[0];
+        const auto& uGs = rStore.gamersky.markers[0];
+        CHECK(uMg.exact3d && uMg.runtimeRefined && uMg.hasWz && std::fabs(uMg.wx - (-496.5)) < 1e-6 && std::fabs(uMg.wz - 11.75f) < 1e-4f);
+        CHECK(uGs.exact3d && uGs.runtimeRefined && uGs.hasWz && std::fabs(uGs.wx - (-496.5)) < 1e-6 && std::fabs(uGs.wz - 11.75f) < 1e-4f);
+        CHECK(!rStore.gamersky.markers[1].runtimeRefined && std::fabs(rStore.gamersky.markers[1].wx - (-600.0)) < 1e-6);
+        std::vector<int> qHits;
+        rStore.mapgenie.queryWorldRect(-497.0, 302.0, -496.0, 303.0, qHits);
+        CHECK(qHits.size() == 1 && qHits[0] == 0);
+        std::printf("[PASS] Path-3 runtime 3D auto-correction: 16B vmovaps ABI, 64-bit model & padding slot, clamping, twin sync & save-reload reset\n");
     }
 
     {
@@ -6915,6 +7348,186 @@ int main(int argc, char** argv) {
         CHECK(within(x, 20.0f, 0.01f) && within(y, c.minimapRectY * 500.0f, 0.01f) && within(w, c.minimapRectW * 1000.0f, 0.01f));
     }
     std::printf("[PASS] Minimap: the mod's icons in its frame in mod mode only, never over the map, menu or black screen\n");
+
+    // Minimap 3D Z projection, pickRaisedSpot underwater baseZ guard, Location channel kind 'b', and CObject fwPool scan
+    {
+        // 1. MinimapSnapshot::projectToFrame projects marker at markerProjZ while keeping player arrow at playerProjZ
+        lmap::MinimapSnapshot r3d;
+        r3d.active = true;
+        r3d.vpW = 1000.0f;
+        r3d.vpH = 1000.0f;
+        r3d.zScale = 1.0f;
+        r3d.hasPlayer = true;
+        r3d.playerWx = 0.0;
+        r3d.playerWy = 0.0;
+        r3d.fullComposite.c[0][0] = 1.0f;
+        r3d.fullComposite.c[1][1] = -1.0f;
+        r3d.fullComposite.c[2][1] = -0.5f;  // tilted radar: higher Z moves up screen (smaller ny)
+        r3d.fullComposite.c[3][0] = 500.0f;
+        r3d.fullComposite.c[3][1] = 500.0f;
+        r3d.fullComposite.c[3][3] = 1.0f;
+        float fxLow = 0.0f, fyLow = 0.0f, fxHigh = 0.0f, fyHigh = 0.0f;
+        const double playerZ = r3d.projZ(5.0);
+        CHECK(r3d.projectToFrame(20.0, 20.0, r3d.projZ(5.0), 0.5f, 0.7f, 0.4f, 0.4f, 0.3f, 0.3f, fxLow, fyLow, playerZ));
+        CHECK(r3d.projectToFrame(20.0, 20.0, r3d.projZ(85.0), 0.5f, 0.7f, 0.4f, 0.4f, 0.3f, 0.3f, fxHigh, fyHigh, playerZ));
+        // Overpass marker (+80 m above player) must shift upward on tilted 3D radar instead of collapsing to player's Z
+        CHECK(std::fabs(fxHigh - fxLow) < 1e-5f && fyHigh < fyLow - 0.08f);
+
+        // 2. pickRaisedSpot underwater marker (baseZ < terrainZ) expands downward allowance to 60 m
+        lmap::NativeMapSnapshot mapTilt;
+        mapTilt.active = true;
+        mapTilt.vpW = 2560.0f;
+        mapTilt.vpH = 1440.0f;
+        mapTilt.zPlane = 0.22f;
+        mapTilt.fullComposite.c[0][0] = 1.0f;
+        mapTilt.fullComposite.c[1][1] = -1.0f;
+        mapTilt.fullComposite.c[2][1] = -8.69f;
+        mapTilt.fullComposite.c[3][0] = 1280.0f;
+        mapTilt.fullComposite.c[3][1] = 720.0f;
+        mapTilt.fullComposite.c[3][3] = 1.0f;
+        std::vector<std::pair<double, double>> surfSpots{{-17.0, 237.0}};
+        std::vector<float> surfZs{7.10f};
+        CHECK(lmap::pickRaisedSpot(mapTilt, 2560.0f, 1440.0f, 1280.0f, 760.0f, surfSpots, 14.0f, 320.0f, 18.0f, nullptr, &surfZs) == -1);
+        std::vector<float> seaZs{-25.0f};
+        float seaH = 0.0f;
+        CHECK(lmap::pickRaisedSpot(mapTilt, 2560.0f, 1440.0f, 1263.0f, 1004.4f, surfSpots, 14.0f, 320.0f, 18.0f, &seaH, &seaZs) == 0);
+        CHECK(seaH < -30.0f);
+
+        // 3. Path-3 Runtime3dRefiner Location channel supports kind 'b' Discovery locations
+        {
+            lmap::Runtime3dNatives p3;
+            p3.hasLocation = true;
+            p3.getLocationPos = [](uint32_t h, vh::Vector3& out) {
+                if (h == 0x0FF67528u) { out = {104.25f, 203.50f, 18.75f, 0.0f}; return true; }
+                return false;
+            };
+            lmap::Runtime3dRefiner refB;
+            refB.setTargets({{0x0FF67528u, 'b', "mg:1097639", 100.0, 200.0, 15.0f, true, 0x0FF67528u}});
+            std::vector<lmap::RuntimeRefinedCoord> outB;
+            refB.tick(1000, 102.0, 201.0, 15.0, p3, {}, outB);
+            CHECK(outB.size() == 1 && outB[0].progressKey == "mg:1097639" &&
+                  outB[0].channel == lmap::RefineChannel::Location && std::fabs(outB[0].wx - 104.25) < 1e-4);
+        }
+
+        // 4. SEH-guarded findNearestObjectInPoolByModel64 on synthetic CObject fwPool (RVA 0x0ABBE2E8) + CModelInfo table
+        {
+            constexpr size_t kPoolImgSize = 0x0ACC0000;
+            auto* img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kPoolImgSize, MEM_RESERVE, PAGE_READWRITE));
+            auto* heap = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x4000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+            CHECK(img && heap);
+            CHECK(VirtualAlloc(img + 0x076D5000, 0x1000, MEM_COMMIT, PAGE_READWRITE) != nullptr);
+            CHECK(VirtualAlloc(img + 0x0ABBE000, 0x1000, MEM_COMMIT, PAGE_READWRITE) != nullptr);
+
+            uint8_t* poolHdr    = heap + 0x0000;
+            auto* slots         = reinterpret_cast<uint32_t*>(heap + 0x0100);
+            uint8_t* storage    = heap + 0x0200;
+            uint8_t* archetypes = heap + 0x0C00;
+            uint8_t* bitmap     = heap + 0x0E00;
+            auto* modelArray    = reinterpret_cast<uintptr_t*>(heap + 0x0E40);
+            uint8_t* modelInfos = heap + 0x0F00;
+            const uintptr_t fakeVtable = reinterpret_cast<uintptr_t>(heap + 0x1200);
+
+            constexpr uint64_t kCrystalCardModel64 = 0xA5DB08D2796DF217ull;
+            constexpr uint64_t kChairModel64       = 0x1122334455667788ull;
+
+            bitmap[3 >> 3] |= static_cast<uint8_t>(1u << (3 & 7));
+            bitmap[5 >> 3] |= static_cast<uint8_t>(1u << (5 & 7));
+            modelArray[3] = reinterpret_cast<uintptr_t>(modelInfos + 0 * 0x80);
+            modelArray[5] = reinterpret_cast<uintptr_t>(modelInfos + 1 * 0x80);
+            std::memcpy(modelInfos + 0 * 0x80 + 0x60, &kCrystalCardModel64, 8);
+            std::memcpy(modelInfos + 1 * 0x80 + 0x60, &kChairModel64, 8);
+
+            const uint32_t archIdx3 = 0x80000003u;
+            const uint32_t archIdx5 = 5u;
+            std::memcpy(archetypes + 0 * 0x80 + 0x5C, &archIdx3, 4);
+            std::memcpy(archetypes + 1 * 0x80 + 0x5C, &archIdx5, 4);
+
+            const uintptr_t poolHdrAddr = reinterpret_cast<uintptr_t>(poolHdr);
+            const uintptr_t modelArrAddr = reinterpret_cast<uintptr_t>(modelArray);
+            const uint32_t modelStride = sizeof(uintptr_t);
+            const uintptr_t bitmapAddr = reinterpret_cast<uintptr_t>(bitmap);
+            std::memcpy(img + 0x0ABBE2E8, &poolHdrAddr, sizeof(uintptr_t));
+            std::memcpy(img + 0x076D5C98, &modelArrAddr, sizeof(uintptr_t));
+            std::memcpy(img + 0x076D5CA0, &modelStride, sizeof(uint32_t));
+            std::memcpy(img + 0x076D5CC0, &bitmapAddr, sizeof(uintptr_t));
+
+            const uintptr_t storageAddr = reinterpret_cast<uintptr_t>(storage);
+            const uintptr_t slotsAddr = reinterpret_cast<uintptr_t>(slots);
+            const uint32_t objStride = 0x110u, cap = 6u, used = 5u, mask = 0x0001FFFFu;
+            std::memcpy(poolHdr + 0x00, &storageAddr, sizeof(uintptr_t));
+            std::memcpy(poolHdr + 0x08, &objStride, 4);
+            std::memcpy(poolHdr + 0x0C, &cap, 4);
+            std::memcpy(poolHdr + 0x10, &used, 4);
+            std::memcpy(poolHdr + 0x28, &slotsAddr, sizeof(uintptr_t));
+            std::memcpy(poolHdr + 0x30, &mask, 4);
+
+            auto writeObjSlot = [&](size_t slot, bool occupied, uint8_t entType, size_t archSlot,
+                                    float wx, float wy, float wz) {
+                slots[slot] = occupied ? (0x00240000u | mask) : 0x00240002u;
+                uint8_t* ent = storage + slot * objStride;
+                const uintptr_t archPtr = reinterpret_cast<uintptr_t>(archetypes + archSlot * 0x80);
+                std::memcpy(ent + 0x00, &fakeVtable, sizeof(uintptr_t));
+                std::memcpy(ent + 0x20, &archPtr, sizeof(uintptr_t));
+                ent[0x30] = entType;
+                const int16_t sx = static_cast<int16_t>(std::floor(wx / 32.0f));
+                const int16_t sy = static_cast<int16_t>(std::floor(wy / 32.0f));
+                const float lx = wx - 32.0f * static_cast<float>(sx);
+                const float ly = wy - 32.0f * static_cast<float>(sy);
+                const uint32_t sector = (static_cast<uint32_t>(static_cast<uint16_t>(sy)) << 16u) |
+                                        static_cast<uint32_t>(static_cast<uint16_t>(sx));
+                std::memcpy(ent + 0x70, &lx, 4);
+                std::memcpy(ent + 0x74, &ly, 4);
+                std::memcpy(ent + 0x78, &wz, 4);
+                std::memcpy(ent + 0x7C, &sector, 4);
+            };
+
+            writeObjSlot(0, true, 4u, 1, -484.56f, -157.53f, 4.94f);
+            writeObjSlot(1, false, 4u, 0, -484.38f, -161.76f, 4.94f);
+            writeObjSlot(2, true, 3u, 0, -484.40f, -161.70f, 4.94f);
+            writeObjSlot(3, true, 4u, 0, -490.00f, -154.00f, 4.94f);
+            writeObjSlot(4, true, 4u, 0, -485.1573f, -157.8114f, 4.9362f);
+            writeObjSlot(5, true, 4u, 0, -510.00f, -161.76f, 4.94f);
+
+            lmap::ObjectPoolMatch hit{};
+            CHECK(lmap::findNearestObjectInPoolByModel64(img, lmap::kKnownGameBuild,
+                                                         -484.375f, -161.759f, 4.936f, 15.0f,
+                                                         kCrystalCardModel64, hit));
+            CHECK(std::fabs(hit.wx - (-485.1573f)) < 1e-3f &&
+                  std::fabs(hit.wy - (-157.8114f)) < 1e-3f &&
+                  std::fabs(hit.wz - 4.9362f) < 1e-3f &&
+                  hit.dist3d > 3.9f && hit.dist3d < 4.1f);
+
+            CHECK(!lmap::findNearestObjectInPoolByModel64(img, 1234u, -484.375f, -161.759f, 4.936f, 15.0f, kCrystalCardModel64, hit));
+            CHECK(!lmap::findNearestObjectInPoolByModel64(img, lmap::kKnownGameBuild, -484.375f, -161.759f, 4.936f, 2.0f, kCrystalCardModel64, hit));
+            CHECK(!lmap::findNearestObjectInPoolByModel64(img, lmap::kKnownGameBuild, -484.375f, -161.759f, 4.936f, 15.0f, 0xCAFEBABEull, hit));
+
+            lmap::Runtime3dNatives poolP3;
+            poolP3.hasSpawnModel = true;
+            poolP3.getSpawnModel = [](uint32_t h) { return h == 0x721099CDu ? kCrystalCardModel64 : 0ull; };
+            poolP3.snapClosestModel = [img](const vh::Vector3& c, float rad, uint64_t m64, vh::Vector3& out) {
+                lmap::ObjectPoolMatch m{};
+                if (!lmap::findNearestObjectInPoolByModel64(img, lmap::kKnownGameBuild, c.x, c.y, c.z, rad, m64, m)) return false;
+                out = {m.wx, m.wy, m.wz, 0.0f};
+                return true;
+            };
+            lmap::Runtime3dRefiner cardRefiner;
+            cardRefiner.setTargets({{0x721099CDu, 'c', "mg:1091901", -484.38, -161.76, 4.94f, true}});
+            std::vector<lmap::RuntimeRefinedCoord> snappedOut;
+            cardRefiner.tick(2000, -485.47, -158.28, 5.87, poolP3, {}, snappedOut);
+            CHECK(snappedOut.size() == 1 && snappedOut[0].progressKey == "mg:1091901" &&
+                  snappedOut[0].channel == lmap::RefineChannel::SpawnModel &&
+                  std::fabs(snappedOut[0].wx - (-485.16)) < 1e-4 &&
+                  std::fabs(snappedOut[0].wy - (-157.81)) < 1e-4);
+
+            const uintptr_t badPoolPtr = reinterpret_cast<uintptr_t>(img + 0x02000000);
+            std::memcpy(img + 0x0ABBE2E8, &badPoolPtr, sizeof(uintptr_t));
+            CHECK(!lmap::findNearestObjectInPoolByModel64(img, lmap::kKnownGameBuild, -484.375f, -161.759f, 4.936f, 15.0f, kCrystalCardModel64, hit));
+
+            VirtualFree(heap, 0, MEM_RELEASE);
+            VirtualFree(img, 0, MEM_RELEASE);
+        }
+        std::printf("[PASS] Minimap 3D Z, pickRaisedSpot underwater guard, and CObject fwPool scan verified\n");
+    }
 
     // Test optional nearby gameplay HUD
     st.nativeMap.active = false;

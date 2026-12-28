@@ -173,6 +173,11 @@ bool Dataset::loadFromJson(const std::filesystem::path& path, MapSource src, con
             m.ty = jm.getNumber("ty");
             m.wx = jm.getNumber("wx");
             m.wy = jm.getNumber("wy");
+            if (const Json* jwz = jm.get("wz"); jwz && jwz->isNumber() && std::isfinite(jwz->num)) {
+                m.wz = static_cast<float>(jwz->num);
+                m.hasWz = true;
+            }
+            m.exact3d = jm.getBool("exact3d", false);
             m.ox = m.wx;
             m.oy = m.wy;
 
@@ -411,6 +416,46 @@ bool MapDataStore::loadAll(const std::filesystem::path& baseDir) {
     presetsPath = baseDir / "presets.txt";
     if (loadPresets(presetsPath)) vh::log("Filter presets: %zu read from presets.txt", presets.size());
     return ok1 || ok2;
+}
+
+void MapDataStore::applyCalibration(const Calibration& cal) {
+    if (cal.isDefault()) return;
+    bool changed = false;
+    for (Dataset* ds : {&gamersky, &mapgenie}) {
+        if (!ds->loaded) continue;
+        for (auto& r : ds->regions) {
+            cal.tile01ToWorld(r.tx, r.ty, r.wx, r.wy);
+        }
+        for (auto& m : ds->markers) {
+            if (m.exact3d) continue;  // exact engine 3D world coords do not come from 2D web tiles
+            cal.tile01ToWorld(m.tx, m.ty, m.ox, m.oy);
+            if (!m.moved) {
+                m.wx = m.ox;
+                m.wy = m.oy;
+                changed = true;
+            }
+        }
+        ds->buildWorldGrid();
+    }
+    for (auto& d : districts) {
+        if (d.markers.empty()) continue;
+        std::vector<double> xs, ys;
+        xs.reserve(d.markers.size());
+        ys.reserve(d.markers.size());
+        for (int i : d.markers) {
+            if (i >= 0 && i < static_cast<int>(mapgenie.markers.size())) {
+                xs.push_back(mapgenie.markers[static_cast<size_t>(i)].wx);
+                ys.push_back(mapgenie.markers[static_cast<size_t>(i)].wy);
+            }
+        }
+        if (xs.empty()) continue;
+        const auto mid = static_cast<std::ptrdiff_t>(xs.size() / 2);
+        std::nth_element(xs.begin(), xs.begin() + mid, xs.end());
+        std::nth_element(ys.begin(), ys.begin() + mid, ys.end());
+        d.wx = xs[static_cast<size_t>(mid)];
+        d.wy = ys[static_cast<size_t>(mid)];
+    }
+    if (changed) ++collectionRevision;
 }
 
 bool MapDataStore::loadDistricts(const std::filesystem::path& path) {
@@ -786,6 +831,8 @@ static bool readMarkerTexts(const std::filesystem::path& dataDir, const std::str
 
 int MapDataStore::loadGamerskyLinks(const std::filesystem::path& path) {
     gamerskyLinks.clear();
+    m_twinKeys.clear();
+    m_twinIndexBuilt = false;
     std::ifstream in(path, std::ios::binary);
     if (!in) return 0;
     std::unordered_map<int64_t, int> gs, mg;
@@ -1005,6 +1052,114 @@ bool MapDataStore::applyEdit(const std::string& key, const MarkerEdit* edit) {
     return true;
 }
 
+void MapDataStore::ensureTwinIndex() const {
+    if (m_twinIndexBuilt) return;
+    m_twinKeys.clear();
+    for (const auto& [gsIdx, mgIdx] : gamerskyLinks) {
+        if (gsIdx < 0 || gsIdx >= static_cast<int>(gamersky.markers.size()) ||
+            mgIdx < 0 || mgIdx >= static_cast<int>(mapgenie.markers.size())) continue;
+        const std::string& gsKey = gamersky.markers[static_cast<size_t>(gsIdx)].progressKey;
+        const std::string& mgKey = mapgenie.markers[static_cast<size_t>(mgIdx)].progressKey;
+        auto& gList = m_twinKeys[gsKey];
+        if (std::find(gList.begin(), gList.end(), mgKey) == gList.end()) gList.push_back(mgKey);
+        auto& mList = m_twinKeys[mgKey];
+        if (std::find(mList.begin(), mList.end(), gsKey) == mList.end()) mList.push_back(gsKey);
+    }
+    m_twinIndexBuilt = true;
+}
+
+namespace {
+void moveTileGridEntry(Dataset& ds, int markerIdx, double oldTx, double oldTy, double newTx, double newTy) {
+    const int oldGx = std::clamp(static_cast<int>(oldTx * Dataset::kGridN), 0, Dataset::kGridN - 1);
+    const int oldGy = std::clamp(static_cast<int>(oldTy * Dataset::kGridN), 0, Dataset::kGridN - 1);
+    const int newGx = std::clamp(static_cast<int>(newTx * Dataset::kGridN), 0, Dataset::kGridN - 1);
+    const int newGy = std::clamp(static_cast<int>(newTy * Dataset::kGridN), 0, Dataset::kGridN - 1);
+    if (oldGx == newGx && oldGy == newGy) return;
+    auto& from = ds.grid[oldGy * Dataset::kGridN + oldGx];
+    from.erase(std::remove(from.begin(), from.end(), markerIdx), from.end());
+    ds.grid[newGy * Dataset::kGridN + newGx].push_back(markerIdx);
+}
+
+void assignRefinedMarkerCoords(Dataset& ds, int markerIdx, Marker& m,
+                               double wx, double wy, float wz, double newTx, double newTy) {
+    moveTileGridEntry(ds, markerIdx, m.tx, m.ty, newTx, newTy);
+    m.tx = newTx;
+    m.ty = newTy;
+    m.wx = wx;
+    m.wy = wy;
+    m.ox = wx;
+    m.oy = wy;
+    m.wz = wz;
+    m.hasWz = true;
+    m.exact3d = true;
+    m.runtimeRefined = true;
+}
+
+bool isFiniteRefineInput(double wx, double wy, float wz) {
+    return std::isfinite(wx) && std::isfinite(wy) && std::isfinite(wz);
+}
+
+bool isAlreadySettledExact3d(const Marker& m, double dxy, double dz) {
+    return m.hasWz && m.exact3d && std::hypot(dxy, dz) < 0.02;
+}
+
+std::string mirrorRuntimeRefinementToTwins(MapDataStore& store, const std::vector<std::string>& twinKeys,
+                                           double oldWx, double oldWy, double wx, double wy, float wz,
+                                           double newTx, double newTy, double maxTwinGapM) {
+    std::string firstTwinKey;
+    bool twinGridDirty[2] = {false, false};
+    for (const auto& twinKey : twinKeys) {
+        const MarkerRef tref = store.refOf(twinKey);
+        if (!tref.valid()) continue;
+        Dataset& tds = store.datasetFor(tref.source);
+        Marker& tm = tds.markers[static_cast<size_t>(tref.index)];
+        if (tm.moved || std::hypot(tm.wx - oldWx, tm.wy - oldWy) > maxTwinGapM) continue;
+        assignRefinedMarkerCoords(tds, tref.index, tm, wx, wy, wz, newTx, newTy);
+        twinGridDirty[tref.source == MapSource::MapGenie ? 1 : 0] = true;
+        if (firstTwinKey.empty()) firstTwinKey = twinKey;
+    }
+    if (twinGridDirty[0]) store.gamersky.buildWorldGrid();
+    if (twinGridDirty[1]) store.mapgenie.buildWorldGrid();
+    return firstTwinKey;
+}
+}  // namespace
+
+MapDataStore::RuntimeRefineResult MapDataStore::applyRuntimeRefinement(const std::string& key,
+                                                                       double wx, double wy, float wz,
+                                                                       double maxTwinGapM) {
+    RuntimeRefineResult res;
+    if (!isFiniteRefineInput(wx, wy, wz)) return res;
+    const MarkerRef ref = refOf(key);
+    if (!ref.valid()) return res;
+    Dataset& ds = datasetFor(ref.source);
+    Marker& m = ds.markers[static_cast<size_t>(ref.index)];
+    if (m.moved) return res;  // Never overwrite a player's own survey placement
+
+    const double oldWx = m.wx;
+    const double oldWy = m.wy;
+    res.dxy = std::hypot(wx - oldWx, wy - oldWy);
+    res.dz = m.hasWz ? (static_cast<double>(wz) - static_cast<double>(m.wz)) : 0.0;
+    if (isAlreadySettledExact3d(m, res.dxy, res.dz)) return res;
+
+    double newTx = m.tx, newTy = m.ty;
+    Calibration{}.worldToTile01(wx, wy, newTx, newTy);
+    assignRefinedMarkerCoords(ds, ref.index, m, wx, wy, wz, newTx, newTy);
+    ds.buildWorldGrid();
+    ++collectionRevision;
+
+    res.updated = true;
+    res.progressKey = m.progressKey;
+
+    if (!gamerskyLinks.empty()) {
+        ensureTwinIndex();
+        if (auto it = m_twinKeys.find(m.progressKey); it != m_twinKeys.end()) {
+            res.twinKey = mirrorRuntimeRefinementToTwins(*this, it->second, oldWx, oldWy,
+                                                         wx, wy, wz, newTx, newTy, maxTwinGapM);
+        }
+    }
+    return res;
+}
+
 MarkerRef MapDataStore::nearestMarker(MapSource source, double wx, double wy, double maxDist) const {
     MarkerRef best;
     double bestDist = maxDist;
@@ -1110,7 +1265,8 @@ void MapDataStore::selectBlips(MapSource activeSource, double wx, double wy, dou
             const Category& cat = ds->categories[m.catIndex];
             const CategoryGroup* group = cat.groupIndex >= 0 && cat.groupIndex < static_cast<int>(ds->groups.size())
                 ? &ds->groups[cat.groupIndex] : nullptr;
-            out.push_back({m.progressKey, sx, sy, dist, &cat, group, vague(m), wideToUtf8(m.displayTitle()), m.collectedCached});
+            out.push_back({m.progressKey, sx, sy, dist, &cat, group, vague(m), wideToUtf8(m.displayTitle()),
+                           m.collectedCached, m.wz, m.hasWz, m.exact3d || m.runtimeRefined});
         };
         visitBlipCandidates(*ds, wx, wy, maxDist, candidates, append);
     }

@@ -58,13 +58,19 @@ MapPointer chooseMapPointer(bool& padSelector, bool windowsCursorMoved, bool gam
 
 int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float sx, float sy,
                    const std::vector<std::pair<double, double>>& spots, float minDown, float maxUp, float sideDip,
-                   float* heightOut) {
+                   float* heightOut, const std::vector<float>* baseZs) {
     int best = -1;
     float bestH = std::numeric_limits<float>::max();
     for (size_t i = 0; i < spots.size(); ++i) {
+        const bool hasBaseZ = baseZs && i < baseZs->size() && std::isfinite((*baseZs)[i]);
+        const double refZ = hasBaseZ
+            ? static_cast<double>((*baseZs)[i])
+            : static_cast<double>(map.zPlane);
+        const float terrainZ = map.terrainOrPlaneZ(spots[i].first, spots[i].second);
+        const float spotDown = (hasBaseZ && (*baseZs)[i] < terrainZ - 0.5f) ? std::max(minDown, 60.0f) : minDown;
         float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
-        if (!map.projectWorldToNorm(spots[i].first, spots[i].second, static_cast<double>(map.zPlane) - minDown, ax, ay) ||
-            !map.projectWorldToNorm(spots[i].first, spots[i].second, static_cast<double>(map.zPlane) + maxUp, bx, by)) continue;
+        if (!map.projectWorldToNorm(spots[i].first, spots[i].second, refZ - spotDown, ax, ay) ||
+            !map.projectWorldToNorm(spots[i].first, spots[i].second, refZ + maxUp, bx, by)) continue;
         map.normToDip(ax, ay, viewW, viewH, ax, ay);
         map.normToDip(bx, by, viewW, viewH, bx, by);
         const float vx = bx - ax, vy = by - ay;
@@ -74,11 +80,11 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
         const float d2 = dx * dx + dy * dy;
         if (d2 > sideDip * sideDip) continue;
         // Of two in the same line, the one whose place is the nearest to the point
-        const float h = std::fabs(-minDown + u * (minDown + maxUp));
+        const float h = std::fabs(-spotDown + u * (spotDown + maxUp));
         if (h < bestH) {
             bestH = h;
             best = static_cast<int>(i);
-            if (heightOut) *heightOut = -minDown + u * (minDown + maxUp);
+            if (heightOut) *heightOut = -spotDown + u * (spotDown + maxUp);
         }
     }
     return best;
@@ -90,6 +96,8 @@ bool RaisedSpotCache::matches(const OverlayAppState& st) const {
            m_sx == st.mouseX && m_sy == st.mouseY + st.pausePinLift() &&
            m_viewW == st.viewW && m_viewH == st.viewH &&
            m_map.active == map.active && m_map.zPlane == map.zPlane &&
+           m_map.inInterior == map.inInterior && m_map.hasFlatZ == map.hasFlatZ &&
+           m_map.flatZ == map.flatZ && m_map.heightGrid.get() == map.heightGrid.get() &&
            m_map.vpW == map.vpW && m_map.vpH == map.vpH && m_map.fullComposite.equals(map.fullComposite);
 }
 
@@ -103,8 +111,9 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float& height) {
         m_viewW = st.viewW;
         m_viewH = st.viewH;
         m_height = 0;
+        const std::vector<float>* baseZs = st.nativePauseMap() ? nullptr : &st.gameBlipSpotZs;
         m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy, st.gameBlipSpots,
-                                30.0f, 150.0f, 18.0f, &m_height);
+                                30.0f, 320.0f, 18.0f, &m_height, baseZs);
     }
     height = m_height;
     return m_spot;
@@ -1373,9 +1382,13 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         const bool gameCursorMoved = m_haveSelectorRef &&
                                      std::fabs(st.nativeMap.cursorX - m_lastGameCursorX) + std::fabs(st.nativeMap.cursorY - m_lastGameCursorY) > 0.5f;
         MapPointer pointer = chooseMapPointer(m_padSelector, mouseMoved, steered, gameCursorMoved, mapPanned);
-        if (pointer == MapPointer::PadSelector &&
-            !st.nativeMap.projectWorldToDip(st.nativeMap.targetX, st.nativeMap.targetY, st.viewW, st.viewH, sx, sy)) {
-            pointer = steered ? MapPointer::GameCursor : MapPointer::Windows;
+        if (pointer == MapPointer::PadSelector) {
+            const double targetZ = st.nativePauseMap()
+                ? static_cast<double>(st.nativeMap.zPlane)
+                : static_cast<double>(st.nativeMap.terrainOrPlaneZ(st.nativeMap.targetX, st.nativeMap.targetY));
+            if (!st.nativeMap.projectWorldToDip(st.nativeMap.targetX, st.nativeMap.targetY, targetZ, st.viewW, st.viewH, sx, sy)) {
+                pointer = steered ? MapPointer::GameCursor : MapPointer::Windows;
+            }
         }
         if (haveMouse) m_lastMouseScreen = screen;
         m_lastTargetX = st.nativeMap.targetX;
@@ -1415,12 +1428,23 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         if (!covered && !picked.valid()) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
             const int spot = m_raisedSpot.pick(st, height);
-            if (spot >= 0 && st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
-                picked = pickProjectedPinNear(st, gx2, gy2, 10.0f, st.hoveredMarker);
-                if (picked.valid() && !m_raisedLogged) {
-                    m_raisedLogged = true;
-                    vh::log("Map pointer: the pointer is on a blip the game drew %.0f m above its pin (%.0f, %.0f, pin at %.0f, %.0f)",
-                            height, st.mouseX, st.mouseY, gx2, gy2);
+            if (spot >= 0) {
+                const bool hasSpotZ = static_cast<size_t>(spot) < st.gameBlipSpotZs.size() &&
+                                      std::isfinite(st.gameBlipSpotZs[static_cast<size_t>(spot)]);
+                const double spotZ = (st.nativePauseMap() || st.nativeMap.inInterior)
+                    ? static_cast<double>(st.nativeMap.zPlane)
+                    : (st.nativeMap.hasFlatZ && std::isfinite(st.nativeMap.flatZ))
+                        ? static_cast<double>(st.nativeMap.flatZ)
+                        : hasSpotZ
+                            ? static_cast<double>(st.gameBlipSpotZs[static_cast<size_t>(spot)])
+                            : static_cast<double>(st.nativeMap.zPlane);
+                if (st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, spotZ, gx2, gy2)) {
+                    picked = pickProjectedPinNear(st, gx2, gy2, 10.0f, st.hoveredMarker);
+                    if (picked.valid() && !m_raisedLogged) {
+                        m_raisedLogged = true;
+                        vh::log("Map pointer: the pointer is on a blip the game drew %.0f m above its pin (%.0f, %.0f, pin at %.0f, %.0f)",
+                                height, st.mouseX, st.mouseY, gx2, gy2);
+                    }
                 }
             }
         }
