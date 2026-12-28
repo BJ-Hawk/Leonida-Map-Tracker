@@ -210,19 +210,19 @@ Com outro build, a exibição no mapa, a sincronização e os ícones do minimap
 
 ### Mods testados juntos
 
-Rodaram com o mapa na mesma sessão de jogo, sem erros no log do VISE (27 de dezembro de 2026, mapa 1.46). Clique em um nome para abrir a página do mod.
+Rodaram com o mapa na mesma sessão de jogo, sem erros no log do VISE (28 de dezembro de 2026, mapa 1.48). Clique em um nome para abrir a página do mod.
 
 | Mod | Versão testada | Para que serve |
 |---|---|---|
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.2 | Roda o jogo |
-| [VISE](https://github.com/letilav0/VISE) | 0.9.10 | Faz os outros mods funcionarem |
+| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | 1.1.3 | Roda o jogo |
+| [VISE](https://github.com/letilav0/VISE) | 1.2.0 | Faz os outros mods funcionarem |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | 0.15.0-alpha | Menu de opções e trapaças |
 | [Vice Living](https://github.com/pictoe/vice-living) | 1.21 | Casas, carros e negócios para comprar pelo celular |
 | [Native First Person](https://github.com/0xAuro/NativeFirstPerson) | 0.6.0 | Primeira pessoa no controle |
 | [Meritline](https://github.com/iamdopamine/Meritline) | 1.8.1 | Conquistas dentro do jogo |
 | [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) | 0.3.4 | Spotify como estação na roda de rádio |
 
-VISE: por enquanto, fique na 0.9.10. Com a 1.0.1 tivemos uma travadinha a cada 2 ou 3 segundos ([relato 523](https://github.com/letilav0/VISE/issues/523)).
+VISE: recomendamos a 1.2.0. Com a 1.0.1 tínhamos uma travadinha a cada 2 ou 3 segundos ([relato 523](https://github.com/letilav0/VISE/issues/523)); com a 1.2.0 ela sumiu, testada em um único computador. A 0.9.10 também funciona. O Windows Defender acusa o `vise-luau.asi` para alguns jogadores ([relato 545](https://github.com/letilav0/VISE/issues/545)); aqui ele não encontrou nada.
 
 [Configurações para evitar conflitos (em inglês)](docs/MODS-COMPATIBLES.md#english)
 
