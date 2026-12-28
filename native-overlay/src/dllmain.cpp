@@ -18,6 +18,7 @@
 #include "world_blips.h"
 #include "vise_icons.h"
 #include "family_cooldowns.h"
+#include "object_pool_scan.h"
 #include "game_build.h"
 #include "game_sync.h"
 #include "gps_route.h"
@@ -25,6 +26,7 @@
 #include "overlay_window.h"
 #include "pickup_watch.h"
 #include "pad_menu.h"
+#include "runtime_3d_refine.h"
 #include "shared_state.h"
 #include "teleport_plan.h"
 #include "update_check.h"
@@ -651,6 +653,57 @@ void scriptLoop() {
     g_bridge.padMenuAvailable.store(hasPadMenu, std::memory_order_release);
     vh::log("Controller menu: %s", hasPadMenu ? (hasPadFiring ? "available" : "available, shooting not held")
                                               : "not available on this build");
+    // Path-3 Safe Runtime 3D Auto-Correction (build 1794606036 only, script fiber only)
+    lmap::Runtime3dNatives path3Natives;
+    if (g_bridge.gameVersion == kSyncBuild) {
+        const bool hasObjectPool = g_bridge.gameBase != nullptr;
+        const bool hasNativeClosestFallback = vh::nativeAvailable(ID_GET_CLOSEST_OBJECT_OF_TYPE) &&
+                                              vh::nativeAvailable(ID_DOES_ENTITY_EXIST) &&
+                                              vh::nativeAvailable(ID_GET_ENTITY_COORDS);
+        path3Natives.hasGuidProp = vh::nativeAvailable(ID_COLLECTABLE_GET_DATA_GUID) &&
+                                   vh::nativeAvailable(ID_GET_PROP_WORLD_POSITION);
+        path3Natives.hasSpawnModel = vh::nativeAvailable(ID_COLLECTABLE_GET_SPAWN_MODEL) &&
+                                     (hasObjectPool || hasNativeClosestFallback);
+        path3Natives.hasLocation = vh::nativeAvailable(ID_GET_LOCATION_BLIP_COORDS);
+        path3Natives.getGuid = [](uint32_t hash, vh::Entity& outGuid) {
+            return collectableGetDataGuid(hash, kCollectableFieldGuid, &outGuid);
+        };
+        path3Natives.getPropPos = [](const vh::Entity& guid, vh::Vector3& outPos) {
+            return getPropWorldPosition(guid, &outPos);
+        };
+        path3Natives.getSpawnModel = [](uint32_t hash) {
+            return collectableGetSpawnModel(hash);
+        };
+        path3Natives.snapClosestModel = [hasNativeClosestFallback](const vh::Vector3& center, float radius,
+                                                                   uint64_t model64, vh::Vector3& outPos) {
+            // Primary: read-only SEH-guarded CObject fwPool scan (sees script/scenario-spawned collectible cards
+            // & pickups that OBJECT::GET_CLOSEST_OBJECT_OF_TYPE filters out via popMask=0x9036 / [ent+0xCC]).
+            lmap::ObjectPoolMatch hit{};
+            if (lmap::findNearestObjectInPoolByModel64(g_bridge.gameBase, g_bridge.gameVersion,
+                                                       center.x, center.y, center.z, radius, model64, hit)) {
+                outPos = vh::Vector3{hit.wx, hit.wy, hit.wz, 0.0f};
+                return true;
+            }
+            if (!hasNativeClosestFallback) return false;
+            const vh::Object obj = getClosestObjectOfType(center, radius, model64, FALSE);
+            if (!obj.valid() || doesEntityExist(obj) == FALSE) return false;
+            outPos = getEntityCoords(obj, FALSE);
+            return true;
+        };
+        path3Natives.getLocationPos = [](uint32_t locHash, vh::Vector3& outPos) {
+            outPos = getLocationBlipCoords(locHash, 0u);
+            return true;
+        };
+    }
+    vh::log("Runtime 3D refine: %s (guid=%d, model=%d, loc=%d)",
+            path3Natives.anyAvailable() ? "ready" : "not available on this build",
+            path3Natives.hasGuidProp ? 1 : 0, path3Natives.hasSpawnModel ? 1 : 0,
+            path3Natives.hasLocation ? 1 : 0);
+    lmap::Runtime3dRefiner runtimeRefiner;
+    std::vector<lmap::RuntimeRefineTarget> refineTargetsBuf;
+    std::unordered_set<uint32_t> refineExcludedSet;
+    uint64_t refineTargetsSeenVer = 0, refineExcludedSeenVer = 0;
+    std::vector<lmap::RuntimeRefinedCoord> refineBatchOut;
     const lmap::PadControls padControls;
     lmap::PadMenu padMenu;
     bool padMenuLogged = false;
@@ -855,6 +908,9 @@ void scriptLoop() {
             openPickups.clear();
             if (scanBaselineDone) vh::log("Game sync: a save is loading, the finds are read again");
             syncFlags.reset(scanReported, opReported, opAnswered, kitReported, &discReported, &discAnswered, &famReported);
+            runtimeRefiner.resetSession();
+            refineExcludedSet.clear();
+            refineExcludedSeenVer = 0;
             for (auto& counter : counters) counter.pending = counter.completeSent = false;
             for (auto& item : statItems) {
                 item.reported = false;
@@ -1401,6 +1457,24 @@ void scriptLoop() {
             }
         }
 
+        // 5c. Path-3 Safe Runtime 3D Auto-Correction (proximity-gated, rate-limited, script fiber only)
+        if (path3Natives.anyAvailable()) {
+            if (g_bridge.syncRefineState(refineTargetsSeenVer, refineTargetsBuf,
+                                         refineExcludedSeenVer, refineExcludedSet)) {
+                runtimeRefiner.setTargets(std::move(refineTargetsBuf));
+                refineTargetsBuf.clear();
+            }
+            if (tel.valid && !tel.screenFadedOut && pedValidTicks > 150 &&
+                g_bridge.gameSyncEnabled.load(std::memory_order_relaxed)) {
+                for (uint32_t h : told) refineExcludedSet.insert(h);
+                refineBatchOut.clear();
+                runtimeRefiner.tick(nowMs, tel.wx, tel.wy, tel.wz, path3Natives, refineExcludedSet, refineBatchOut);
+                if (!refineBatchOut.empty()) {
+                    g_bridge.pushRefinedCoords(refineBatchOut);
+                }
+            }
+        }
+
         // 6. Minimap blips
         if constexpr (lmap::kViseMayComeLater) lookForVise();
         std::unique_lock liveGuard(g_bridge.liveMapMtx);
@@ -1490,7 +1564,8 @@ void scriptLoop() {
                         [](uint32_t own) { return g_blips.usesStyle(own); });
                     if (wantStyle != curOwnStyle) return false;
                 }
-                const vh::Vector3 movedPos{static_cast<float>(t.wx), static_cast<float>(t.wy), moveFallbackZ, 0.0f};
+                const vh::Vector3 movedPos{static_cast<float>(t.wx), static_cast<float>(t.wy),
+                                           t.hasWz ? t.wz : moveFallbackZ, 0.0f};
                 vh::invoke<void>(ID_SET_BLIP_COORDS, static_cast<uint64_t>(static_cast<uint32_t>(pinHandle)), movedPos);
                 return true;
             });
@@ -1537,7 +1612,8 @@ void scriptLoop() {
                 const auto budget = pool.allowance(held);
                 remaining = budget > held ? std::min(remaining, budget - held) : 0;
             }
-            const float z = static_cast<float>(tel.wz);
+            const float fallbackZ = static_cast<float>(tel.wz);
+            const bool canProbeGround = vh::nativeAvailable(vh::natives::ID_GET_GROUND_Z_AND_NORMAL);
             const auto view = g_bridge.liveView;
             const auto livePool = liveTargets && remaining && nextBlip < blipTargets.size()
                 ? lmap::LiveMapPool::open(g_bridge.gameBase, g_bridge.gameVersion) : lmap::LiveMapPool{};
@@ -1551,8 +1627,16 @@ void scriptLoop() {
                     break;
                 }
                 remaining -= cost;
-                vh::Vector3 pos{static_cast<float>(target.live ? target.baseX + view.dx : target.wx),
-                                static_cast<float>(target.live ? target.baseY + view.dy : target.wy), z, 0.0f};
+                const float posX = static_cast<float>(target.live ? target.baseX + view.dx : target.wx);
+                const float posY = static_cast<float>(target.live ? target.baseY + view.dy : target.wy);
+                float blipZ = fallbackZ;
+                if (target.hasWz && std::isfinite(target.wz)) {
+                    blipZ = target.wz;
+                } else if (canProbeGround) {
+                    const lmap::TeleportFloor floor = probeFloor(vh::Vector3{posX, posY, fallbackZ, 0.0f}, false);
+                    if (floor.hasGround && std::isfinite(floor.groundZ)) blipZ = floor.groundZ;
+                }
+                vh::Vector3 pos{posX, posY, blipZ, 0.0f};
                 uint32_t style = target.style != 0 ? target.style : defaultStyle;
                 // Under VISE, a style of the mod's own that draws its icon
                 uint32_t ownStyle = 0;

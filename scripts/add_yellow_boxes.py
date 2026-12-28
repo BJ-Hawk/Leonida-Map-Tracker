@@ -38,22 +38,7 @@ def nearest_region(regions, wx, wy):
     return min(regions, key=lambda r: math.hypot(r["wx"] - wx, r["wy"] - wy))["name"]
 
 
-def add_yellow_boxes(data: Path):
-    notes = read_notes(Path(__file__).resolve().parent / "data" / "yellow_boxes.txt")
-
-    gamersky = json.loads((data / "gamersky.json").read_text(encoding="utf-8"))
-    boxes = sorted((m for m in gamersky["markers"] if m["catId"] == CATEGORY_ID), key=lambda m: m["id"])
-    missing = [m["id"] for m in boxes if m["id"] not in notes]
-    if missing:
-        raise SystemExit(f"no note in yellow_boxes.txt for Gamersky boxes {missing}")
-
-    mg_path = data / "mapgenie.json"
-    mapgenie = json.loads(mg_path.read_text(encoding="utf-8"))
-    taken = {m["id"] for m in mapgenie["markers"] if m["catId"] != CATEGORY_ID}
-    clash = [m["id"] for m in boxes if m["id"] in taken]
-    if clash:
-        raise SystemExit(f"Gamersky ids already used by MapGenie markers: {clash}")
-
+def _prepare_yellow_box_group(mapgenie: dict) -> None:
     icon = [0, 0, 0, 0]
     group = None
     for g in mapgenie["groups"]:
@@ -67,20 +52,23 @@ def add_yellow_boxes(data: Path):
         raise SystemExit(f"no {GROUP} group in mapgenie.json")
     group["categories"].append({"id": CATEGORY_ID, "name": CATEGORY, "color": COLOR, "iconRect": icon})
 
-    french = {}
-    markers = [m for m in mapgenie["markers"] if m["catId"] != CATEGORY_ID]
-    for m in boxes:
-        region = nearest_region(mapgenie["regions"], m["wx"], m["wy"])
-        en, fr = notes[m["id"]]
-        markers.append({
-            "id": m["id"], "catId": CATEGORY_ID, "title": f"{CATEGORY} – {region}",
-            "desc": f"**Location:** {en}" if en else "",
-            "tx": m["tx"], "ty": m["ty"], "wx": m["wx"], "wy": m["wy"],
-        })
-        french[str(m["id"])] = {"desc": f"Emplacement : {fr}" if fr else "", "title": f"{NAMES['fr']} – {region}"}
-    mapgenie["markers"] = markers
-    mg_path.write_bytes(json.dumps(mapgenie, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
 
+def _build_yellow_box_entry(m: dict, old_exact: dict, regions: list, en: str) -> tuple[dict, str]:
+    src = m if m.get("exact3d") or m["id"] not in old_exact else old_exact[m["id"]]
+    region = nearest_region(regions, src["wx"], src["wy"])
+    entry = {
+        "id": m["id"], "catId": CATEGORY_ID, "title": f"{CATEGORY} – {region}",
+        "desc": f"**Location:** {en}" if en else "",
+        "tx": src["tx"], "ty": src["ty"], "wx": src["wx"], "wy": src["wy"],
+    }
+    if "wz" in src:
+        entry["wz"] = src["wz"]
+    if src.get("exact3d"):
+        entry["exact3d"] = True
+    return entry, region
+
+
+def _write_yellow_box_translations(data: Path, french: dict) -> None:
     for lang, name in NAMES.items():
         path = data / f"markers.{lang}.json"
         texts = json.loads(path.read_text(encoding="utf-8"))
@@ -94,6 +82,41 @@ def add_yellow_boxes(data: Path):
             json.dump(texts, f, ensure_ascii=False, indent=1)
             f.write("\n")
 
+
+def _load_and_validate_boxes(data: Path, notes: dict) -> tuple[list, dict, Path]:
+    gamersky = json.loads((data / "gamersky.json").read_text(encoding="utf-8"))
+    boxes = sorted((m for m in gamersky["markers"] if m["catId"] == CATEGORY_ID), key=lambda m: m["id"])
+    missing = [m["id"] for m in boxes if m["id"] not in notes]
+    if missing:
+        raise SystemExit(f"no note in yellow_boxes.txt for Gamersky boxes {missing}")
+
+    mg_path = data / "mapgenie.json"
+    mapgenie = json.loads(mg_path.read_text(encoding="utf-8"))
+    taken = {m["id"] for m in mapgenie["markers"] if m["catId"] != CATEGORY_ID}
+    clash = [m["id"] for m in boxes if m["id"] in taken]
+    if clash:
+        raise SystemExit(f"Gamersky ids already used by MapGenie markers: {clash}")
+    return boxes, mapgenie, mg_path
+
+
+def add_yellow_boxes(data: Path):
+    notes = read_notes(Path(__file__).resolve().parent / "data" / "yellow_boxes.txt")
+    boxes, mapgenie, mg_path = _load_and_validate_boxes(data, notes)
+
+    _prepare_yellow_box_group(mapgenie)
+
+    french = {}
+    old_exact = {m["id"]: m for m in mapgenie["markers"] if m["catId"] == CATEGORY_ID and m.get("exact3d")}
+    markers = [m for m in mapgenie["markers"] if m["catId"] != CATEGORY_ID]
+    for m in boxes:
+        en, fr = notes[m["id"]]
+        entry, region = _build_yellow_box_entry(m, old_exact, mapgenie["regions"], en)
+        markers.append(entry)
+        french[str(m["id"])] = {"desc": f"Emplacement : {fr}" if fr else "", "title": f"{NAMES['fr']} – {region}"}
+    mapgenie["markers"] = markers
+    mg_path.write_bytes(json.dumps(mapgenie, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
+
+    _write_yellow_box_translations(data, french)
     print(f"{len(boxes)} yellow boxes added to the {GROUP} group of mapgenie.json")
 
 

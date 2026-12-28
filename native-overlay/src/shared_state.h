@@ -13,6 +13,7 @@
 #include "game_sync.h"
 #include "icon_pixels.h"
 #include "live_map_pins.h"
+#include "runtime_3d_refine.h"
 #include "world_blips.h"
 
 namespace lmap {
@@ -173,6 +174,8 @@ struct SharedBridge {
         uint64_t id = 0;        // its current appearance
         double wx = 0.0;
         double wy = 0.0;
+        float wz = 0.0f;        // resolved 3D marker elevation when hasWz is true
+        bool hasWz = false;
         uint32_t style = 0;   // style hash, 0: the default style
         uint32_t sprite = 0;  // sprite hash, 0: the style's own icon
         int rule = -1;        // index of the icon rule, for the log
@@ -386,6 +389,58 @@ struct SharedBridge {
         out = tpReq;
         tpReq.pending = false;
         return true;
+    }
+
+    // Path-3 Runtime 3D Auto-Correction bridge: overlay publishes baseline targets & excluded (collected/moved)
+    // hashes; script fiber pushes validated runtime 3D coordinate refinements back to the overlay.
+    std::mutex refineMtx;
+    std::vector<RuntimeRefineTarget> refineTargets;
+    uint64_t refineTargetsVersion = 0;
+    std::unordered_set<uint32_t> refineExcludedHashes;
+    uint64_t refineExcludedVersion = 0;
+    std::vector<RuntimeRefinedCoord> refinedCoords;
+
+    void setRefineTargets(std::vector<RuntimeRefineTarget>&& targets,
+                          std::unordered_set<uint32_t>&& excluded) {
+        std::lock_guard<std::mutex> lk(refineMtx);
+        refineTargets = std::move(targets);
+        ++refineTargetsVersion;
+        refineExcludedHashes = std::move(excluded);
+        ++refineExcludedVersion;
+    }
+
+    void setRefineExcluded(std::unordered_set<uint32_t>&& excluded) {
+        std::lock_guard<std::mutex> lk(refineMtx);
+        refineExcludedHashes = std::move(excluded);
+        ++refineExcludedVersion;
+    }
+
+    bool syncRefineState(uint64_t& seenTargetsVer, std::vector<RuntimeRefineTarget>& outTargets,
+                         uint64_t& seenExclVer, std::unordered_set<uint32_t>& outExcluded) {
+        std::lock_guard<std::mutex> lk(refineMtx);
+        bool newTargets = false;
+        if (seenTargetsVer != refineTargetsVersion) {
+            seenTargetsVer = refineTargetsVersion;
+            outTargets = refineTargets;
+            newTargets = true;
+        }
+        if (seenExclVer != refineExcludedVersion) {
+            seenExclVer = refineExcludedVersion;
+            outExcluded = refineExcludedHashes;
+        }
+        return newTargets;
+    }
+
+    void pushRefinedCoords(const std::vector<RuntimeRefinedCoord>& list) {
+        if (list.empty()) return;
+        std::lock_guard<std::mutex> lk(refineMtx);
+        refinedCoords.insert(refinedCoords.end(), list.begin(), list.end());
+    }
+
+    void takeRefinedCoords(std::vector<RuntimeRefinedCoord>& out) {
+        std::lock_guard<std::mutex> lk(refineMtx);
+        out.insert(out.end(), refinedCoords.begin(), refinedCoords.end());
+        refinedCoords.clear();
     }
 };
 

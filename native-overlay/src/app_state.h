@@ -26,6 +26,53 @@
 
 namespace lmap {
 
+// Unified 3D elevation resolution for pause-map projection and native blip creation:
+// 1. Interior pause-map floor plan flattens to fallbackZ (zPlane, matching RVA 0x022C82C0); flat override uses flatZ.
+// 2. Surveyed/player-placed markers (m.moved && !vagueSpot) use exact m.oz.
+// 3. Exact engine 3D markers (m.exact3d && m.hasWz && !vagueSpot) use exact m.wz directly, preserving
+//    multi-story indoor floors (+148 m), mid-air knife flights (+145 m), parking decks, and seafloor (-105 m).
+// 4. Exterior live MapHeightGrid (mapCam + 0x280): uses baked m.wz when it marks an elevated rooftop/bridge
+//    significantly above terrain (m.wz > gridZ + 4.0f), otherwise exact pause-map terrain gridZ.
+// 5. Fallback when live grid is absent: baked m.wz (from SGGR 8 m navmesh grid), else fallbackZ.
+inline float returnElevation(float z, bool known, bool* outKnown) {
+    if (outKnown) *outKnown = known;
+    return z;
+}
+
+inline bool hasMovedSurveyZ(const Marker& m, bool vagueSpot) {
+    return !vagueSpot && m.moved && std::isfinite(m.oz);
+}
+
+inline bool hasUsableBakedWz(const Marker& m, bool vagueSpot) {
+    if (vagueSpot || !m.hasWz || !std::isfinite(m.wz)) return false;
+    return m.wz >= -250.0f && m.wz <= 1000.0f;
+}
+
+inline bool trySampleLiveTerrainZ(const MapHeightGrid* liveGrid, double wx, double wy, float& outGridZ) {
+    if (!liveGrid || !liveGrid->valid) return false;
+    return liveGrid->sample(wx, wy, outGridZ) && std::isfinite(outGridZ);
+}
+
+inline float resolveMarkerElevation(const Marker& m, bool vagueSpot, double wx, double wy,
+                                    const MapHeightGrid* liveGrid, bool inInterior,
+                                    bool hasFlatZ, float flatZ, float fallbackZ,
+                                    bool* outKnown = nullptr) {
+    if (inInterior) return returnElevation(fallbackZ, true, outKnown);
+    if (hasFlatZ && std::isfinite(flatZ)) return returnElevation(flatZ, true, outKnown);
+    if (hasMovedSurveyZ(m, vagueSpot)) return returnElevation(m.oz, true, outKnown);
+
+    const bool validBaked = hasUsableBakedWz(m, vagueSpot);
+    if (m.exact3d && validBaked) return returnElevation(m.wz, true, outKnown);
+
+    float gridZ = 0.0f;
+    if (trySampleLiveTerrainZ(liveGrid, wx, wy, gridZ)) {
+        const float chosen = (validBaked && m.wz > gridZ + 4.0f) ? m.wz : gridZ;
+        return returnElevation(chosen, true, outKnown);
+    }
+    if (validBaked) return returnElevation(m.wz, true, outKnown);
+    return returnElevation(fallbackZ, false, outKnown);
+}
+
 enum class MenuTab : int {
     Filters  = 0,  // 分类筛选
     Search   = 1,  // 搜索点位
@@ -222,6 +269,7 @@ struct OverlayAppState {
 
     // Live native world map camera snapshot (updated at display refresh rate)
     NativeMapSnapshot nativeMap;
+    const MapHeightGrid* liveHeightGrid = nullptr;
     PauseMapMask mapMask;
     bool mapMaskChanged = false;
     void updatePauseMask(float w, float h, bool expanded, const MapPanels& panels = {}) {
@@ -243,9 +291,11 @@ struct OverlayAppState {
 
     // Projected pins cached each frame for instant hover picking
     std::vector<ProjectedPin> visiblePins;
-    // Where the game draws a blip for one of the mod's markers: world x, y. On its 3D map the
+    // Where the game draws a blip for one of the mod's markers: world x, y (with offsetWx/Wy). On its 3D map the
     // game lifts a blip to the height of what stands there, off the mod's pin (pickRaisedSpot).
     std::vector<std::pair<double, double>> gameBlipSpots;
+    std::vector<float> gameBlipSpotZs;
+    std::unordered_map<uint64_t, float> gameBlipTargetZs;  // markerId -> resolved 3D blip Z from last publication
     uint64_t gameBlipRevision = 0;
     std::unordered_set<uint64_t> gamePinIds;
     std::unordered_set<uint64_t> overflowPinIds;
@@ -312,10 +362,23 @@ struct OverlayAppState {
     // Game mode aligns overflow icons and hit targets with the game's blip pictures.
     // Overlay mode centres pins directly on the projected map coordinates.
     float pausePinLift() const { return nativePauseMap() ? viewH * MapPinView::anchorLift : 0.f; }
-    bool projectPausePin(double wx, double wy, float& sx, float& sy) const {
-        if (!nativeMap.projectWorldToDip(wx, wy, viewW, viewH, sx, sy)) return false;
+    bool projectPausePin(double wx, double wy, double wz, float& sx, float& sy) const {
+        if (!nativeMap.projectWorldToDip(wx, wy, wz, viewW, viewH, sx, sy)) return false;
         sy -= pausePinLift();
         return true;
+    }
+    bool projectPausePin(double wx, double wy, float& sx, float& sy) const {
+        return projectPausePin(wx, wy, static_cast<double>(nativeMap.zPlane), sx, sy);
+    }
+    bool projectPausePin(const Marker& m, float& sx, float& sy) const {
+        double wx = 0.0, wy = 0.0;
+        if (nativePauseMap()) {
+            markerWorldPos(m, wx, wy);
+            return projectPausePin(wx, wy, sx, sy);
+        }
+        float wz = 0.0f;
+        markerWorldPos3D(m, wx, wy, wz);
+        return projectPausePin(wx, wy, wz, sx, sy);
     }
     bool liveDrawDistricts = false;
     bool patchGamePins(SharedBridge& bridge, const std::vector<SharedBridge::PinEdit>& updates) {
@@ -333,6 +396,11 @@ struct OverlayAppState {
             node.value() = edit.next.markerId;
             gamePinIds.insert(std::move(node));
             gameBlipSpots[edit.ordinal] = {edit.next.x,edit.next.y};
+            if (edit.ordinal < gameBlipSpotZs.size()) {
+                const auto zit = gameBlipTargetZs.find(edit.next.markerId);
+                gameBlipSpotZs[edit.ordinal] = zit != gameBlipTargetZs.end()
+                    ? zit->second : std::numeric_limits<float>::quiet_NaN();
+            }
         }
         ++gameBlipRevision;
         verifyOwners = false;
@@ -343,11 +411,16 @@ struct OverlayAppState {
         verifyOwners = true;
         gamePinIds.clear();
         gameBlipSpots.clear();
+        gameBlipSpotZs.clear();
         gamePinIds.reserve(pins.size());
         gameBlipSpots.reserve(pins.size());
+        gameBlipSpotZs.reserve(pins.size());
         for (const auto& pin : pins) {
             gamePinIds.insert(pin.markerId);
             gameBlipSpots.emplace_back(pin.x, pin.y);
+            const auto zit = gameBlipTargetZs.find(pin.markerId);
+            gameBlipSpotZs.push_back(zit != gameBlipTargetZs.end()
+                ? zit->second : std::numeric_limits<float>::quiet_NaN());
         }
     }
     // Real game ownership wins during a handoff. A pending native pin is
@@ -575,6 +648,22 @@ struct OverlayAppState {
         data.shownPos(m, wx, wy);
         wx += cfg.offsetWx;
         wy += cfg.offsetWy;
+    }
+
+    float resolveMarkerMapZ(const Marker& m, double wx, double wy, bool* outKnown = nullptr) const {
+        return resolveMarkerElevation(m, data.vague(m), wx, wy,
+                                      nativeMap.heightGrid.get(), nativeMap.inInterior,
+                                      nativeMap.hasFlatZ, nativeMap.flatZ, nativeMap.zPlane, outKnown);
+    }
+
+    float resolveMarkerWorldZ(const Marker& m, double wx, double wy, const MapHeightGrid* liveGrid,
+                              float fallbackZ = 0.0f, bool* outKnown = nullptr) const {
+        return resolveMarkerElevation(m, data.vague(m), wx, wy, liveGrid, false, false, 0.0f, fallbackZ, outKnown);
+    }
+
+    void markerWorldPos3D(const Marker& m, double& wx, double& wy, float& wz) const {
+        markerWorldPos(m, wx, wy);
+        wz = resolveMarkerMapZ(m, wx, wy);
     }
 
     void showToast(const std::wstring& msg, double seconds = 2.4) {

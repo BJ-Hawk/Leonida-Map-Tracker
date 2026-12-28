@@ -65,13 +65,19 @@ MapPointer chooseMapPointer(bool& padSelector, bool windowsCursorMoved, bool gam
 
 int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float sx, float sy,
                    const std::vector<std::pair<double, double>>& spots, float minDown, float maxUp, float sideDip,
-                   float* heightOut) {
+                   float* heightOut, const std::vector<float>* baseZs) {
     int best = -1;
     float bestH = std::numeric_limits<float>::max();
     for (size_t i = 0; i < spots.size(); ++i) {
+        const bool hasBaseZ = baseZs && i < baseZs->size() && std::isfinite((*baseZs)[i]);
+        const double refZ = hasBaseZ
+            ? static_cast<double>((*baseZs)[i])
+            : static_cast<double>(map.zPlane);
+        const float terrainZ = map.terrainOrPlaneZ(spots[i].first, spots[i].second);
+        const float spotDown = (hasBaseZ && (*baseZs)[i] < terrainZ - 0.5f) ? std::max(minDown, 60.0f) : minDown;
         float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
-        if (!map.projectWorldToNorm(spots[i].first, spots[i].second, static_cast<double>(map.zPlane) - minDown, ax, ay) ||
-            !map.projectWorldToNorm(spots[i].first, spots[i].second, static_cast<double>(map.zPlane) + maxUp, bx, by)) continue;
+        if (!map.projectWorldToNorm(spots[i].first, spots[i].second, refZ - spotDown, ax, ay) ||
+            !map.projectWorldToNorm(spots[i].first, spots[i].second, refZ + maxUp, bx, by)) continue;
         map.normToDip(ax, ay, viewW, viewH, ax, ay);
         map.normToDip(bx, by, viewW, viewH, bx, by);
         const float vx = bx - ax, vy = by - ay;
@@ -81,23 +87,30 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
         const float d2 = dx * dx + dy * dy;
         if (d2 > sideDip * sideDip) continue;
         // Of two in the same line, the one whose place is the nearest to the point
-        const float h = std::fabs(-minDown + u * (minDown + maxUp));
+        const float h = std::fabs(-spotDown + u * (spotDown + maxUp));
         if (h < bestH) {
             bestH = h;
             best = static_cast<int>(i);
-            if (heightOut) *heightOut = -minDown + u * (minDown + maxUp);
+            if (heightOut) *heightOut = -spotDown + u * (spotDown + maxUp);
         }
     }
     return best;
 }
 
+namespace {
+bool sameRaisedMapState(const NativeMapSnapshot& a, const NativeMapSnapshot& b) {
+    return a.active == b.active && a.zPlane == b.zPlane &&
+           a.inInterior == b.inInterior && a.hasFlatZ == b.hasFlatZ &&
+           a.flatZ == b.flatZ && a.heightGrid.get() == b.heightGrid.get() &&
+           a.vpW == b.vpW && a.vpH == b.vpH && a.fullComposite.equals(b.fullComposite);
+}
+}  // namespace
+
 bool RaisedSpotCache::matches(const OverlayAppState& st, float sx, float sy, float sideDip) const {
-    const auto& map = st.nativeMap;
     return m_owner == &st && m_revision == st.gameBlipRevision &&
            m_sx == sx && m_sy == sy + st.pausePinLift() &&
            m_viewW == st.viewW && m_viewH == st.viewH && m_sideDip == sideDip &&
-           m_map.active == map.active && m_map.zPlane == map.zPlane &&
-           m_map.vpW == map.vpW && m_map.vpH == map.vpH && m_map.fullComposite.equals(map.fullComposite);
+           sameRaisedMapState(m_map, st.nativeMap);
 }
 
 int RaisedSpotCache::pick(const OverlayAppState& st, float sx, float sy, float& height, float sideDip) {
@@ -111,8 +124,9 @@ int RaisedSpotCache::pick(const OverlayAppState& st, float sx, float sy, float& 
         m_viewH = st.viewH;
         m_sideDip = sideDip;
         m_height = 0;
+        const std::vector<float>* baseZs = st.nativePauseMap() ? nullptr : &st.gameBlipSpotZs;
         m_spot = pickRaisedSpot(m_map, m_viewW, m_viewH, m_sx, m_sy, st.gameBlipSpots,
-                                14.0f, 320.0f, sideDip, &m_height);
+                                14.0f, 320.0f, sideDip, &m_height, baseZs);
     }
     height = m_height;
     return m_spot;
@@ -207,14 +221,22 @@ void scanDatasetLivePins(const OverlayAppState& st, const Dataset& ds, const Liv
     for (int i : candidates) {
         const Marker& m = ds.markers[i];
         if (!isLiveMarkerVisibleForPick(st, ds, m)) continue;
-        double wx = 0.0, wy = 0.0;
         float px = 0.0f, py = 0.0f;
-        st.markerWorldPos(m, wx, wy);
-        if (!st.projectPausePin(wx, wy, px, py)) continue;
+        if (!st.projectPausePin(m, px, py)) continue;
         const bool gameBlip = st.underGameBlip(m);
         if (st.mapMask.hidesPin(px, py, gameBlip) || (onCard && !gameBlip)) continue;
         search.consider(MarkerRef{ds.source, i}, px, py, sx, sy, pinHitRadiusForMarker(st, &m, radiusDip));
     }
+}
+
+double resolvedRaisedSpotZ(const OverlayAppState& st, int spot) {
+    if (st.nativePauseMap() || st.nativeMap.inInterior) return static_cast<double>(st.nativeMap.zPlane);
+    if (st.nativeMap.hasFlatZ && std::isfinite(st.nativeMap.flatZ)) return static_cast<double>(st.nativeMap.flatZ);
+    const size_t idx = static_cast<size_t>(spot);
+    if (idx < st.gameBlipSpotZs.size() && std::isfinite(st.gameBlipSpotZs[idx])) {
+        return static_cast<double>(st.gameBlipSpotZs[idx]);
+    }
+    return static_cast<double>(st.nativeMap.zPlane);
 }
 
 }  // namespace
@@ -271,7 +293,8 @@ MarkerRef InputController::pickMapMarkerAt(RaisedSpotCache& raised, const Overla
     float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
     const int spot = raised.pick(st, sx, sy, height, raisedSideDip);
     if (spot < 0) return {};
-    if (st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
+    const double spotZ = resolvedRaisedSpotZ(st, spot);
+    if (st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, spotZ, gx2, gy2)) {
         float pinDist = std::numeric_limits<float>::max();
         picked = pickProjectedPinNear(st, gx2, gy2, raisedMatchDip, currentHover, &pinDist);
         if (picked.valid()) {
@@ -1550,7 +1573,10 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         const float centerX = st.viewW * 0.5f, centerY = st.viewH * 0.5f;
         bool hasTargetDip = false;
         if (pointer == MapPointer::PadSelector) {
-            hasTargetDip = st.nativeMap.projectWorldToDip(st.nativeMap.targetX, st.nativeMap.targetY, st.viewW, st.viewH, sx, sy);
+            const double targetZ = st.nativePauseMap()
+                ? static_cast<double>(st.nativeMap.zPlane)
+                : static_cast<double>(st.nativeMap.terrainOrPlaneZ(st.nativeMap.targetX, st.nativeMap.targetY));
+            hasTargetDip = st.nativeMap.projectWorldToDip(st.nativeMap.targetX, st.nativeMap.targetY, targetZ, st.viewW, st.viewH, sx, sy);
             if (!hasTargetDip && st.viewW <= 1.0f) pointer = steered ? MapPointer::GameCursor : MapPointer::Windows;
         }
         if (haveMouse) m_lastMouseScreen = screen;
