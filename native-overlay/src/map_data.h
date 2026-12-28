@@ -30,6 +30,7 @@ struct Category {
     bool enabled = false;
     int totalCount = 0;
     int collectedCount = 0;
+    std::string nativeIcon;  // shared by categories using the same atlas cell
 };
 
 struct CategoryGroup {
@@ -133,6 +134,7 @@ public:
     Dataset gamersky;
     Dataset mapgenie;
     ProgressStore progress;
+    uint64_t collectionRevision = 0;  // also tracks same-count restores and merges
     std::filesystem::path progressPath;
     std::filesystem::path filtersPath;  // baseDir/filters.txt, the categories shown on the map
     // Anti-spoiler (Config::searchCircleM, copied here by the overlay): an uncollected marker that is not revealed
@@ -265,9 +267,13 @@ public:
         const CategoryGroup* group = nullptr;
         bool vague = false;  // wx, wy are the centre of its search circle (searchCircleM)
         std::string title;   // its name as the card shows it, UTF-8
+        bool collected = false;
     };
     void nearestUncollected(MapSource activeSource, double wx, double wy, double maxDist,
                             size_t maxCount, std::vector<NearbyMarker>& out) const;
+    // Keep completed pins registered for live undo/hide. Uncollected pins get slots first.
+    void worldBlips(MapSource activeSource, double wx, double wy, std::vector<NearbyMarker>& out,
+                    bool includeCollected = false) const;
     // The uncollected marker nearest to (wx, wy) for a route: among the enabled categories of the active
     // source, or only in one category (onlySource and onlyCat, any category with onlyCat -1, enabled or not),
     // never `skip`. Not valid when there is none. outDist receives its distance. From the places the player is
@@ -318,6 +324,8 @@ public:
     static std::string toLowerAscii(const std::string& s);
 
 private:
+    void selectBlips(MapSource activeSource, double wx, double wy, double maxDist, size_t maxCount,
+                     std::vector<NearbyMarker>& out, bool includeCollected) const;
     mutable std::mutex m_saveMtx;
     bool m_progressUnsaved = false;
     int m_saveFailures = 0;
