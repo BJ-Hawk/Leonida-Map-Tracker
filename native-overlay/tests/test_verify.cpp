@@ -4436,6 +4436,9 @@ int main(int argc, char** argv) {
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn > 15);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map");
+                    lookFrom(1.080f / 5.7f);  // the game's own farthest view: 5.7 km from top to bottom
+                    CHECK(st.districtNamesDrawn > 5);
+                    saveShot(d2dCtx.Get(), rt.Get(), "districts_map_farthest");
                     CHECK(st.startDistrictFocus(keys));
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn == 1);

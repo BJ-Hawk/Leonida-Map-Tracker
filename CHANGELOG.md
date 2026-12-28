@@ -5,6 +5,7 @@ Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaN
 ## Prochaine version
 
 - **Le numéro de version se lit dans le menu** : en haut de l'onglet Réglages, à droite. Il n'était écrit que dans le journal du jeu.
+- **Quartiers sur la carte : les noms et pourcentages ne s'affichaient pas, même carte dézoomée.** Le seuil dépendait de la taille de l'écran et pouvait être hors d'atteinte. Ils apparaissent maintenant dès que la carte montre au moins 4 km de haut, sur tous les écrans.
 
 ## 1.47 — 27 décembre 2026
 

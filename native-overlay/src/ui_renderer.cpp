@@ -338,8 +338,10 @@ void UiRenderer::renderDistrictNames(ID2D1DeviceContext* dc, OverlayAppState& st
     const auto& cam = st.nativeMap;
     if (!cam.projectWorldToDip(cam.camCenterX, cam.camCenterY, st.viewW, st.viewH, ax, ay) ||
         !cam.projectWorldToDip(cam.camCenterX + 1000.0, cam.camCenterY, st.viewW, st.viewH, bx, by)) return;
-    constexpr float kFarPxPerKm = 160.0f;
-    if (std::hypot(bx - ax, by - ay) * st.cfg.uiScale > kFarPxPerKm) return;
+    // Judged by how much of the map is in sight, not in pixels: the game's farthest view shows about 5.7 km from top
+    // to bottom whatever the screen, which a limit in pixels put out of reach on most of them
+    constexpr float kFarKm = 4.0f;
+    if (st.viewH < std::hypot(bx - ax, by - ay) * kFarKm) return;
 
     const auto counts = st.districtCounts();
     std::vector<int> order;
