@@ -447,6 +447,8 @@ int main(int argc, char** argv) {
                                  size_t markers, size_t designs) {
         auto data = std::make_unique<lmap::MapDataStore>();
         CHECK(data->loadAll(base));
+        data->applyMarkerLanguage(base / "data", language);
+        data->syncGamerskyTwins(false);
         data->mapgenie.setAllCategories(true);
         data->gamersky.setAllCategories(true);
         CHECK(data->saveFilters(base / "filters.txt"));

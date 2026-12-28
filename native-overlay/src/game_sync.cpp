@@ -10,12 +10,81 @@
 
 namespace lmap {
 
+namespace {
+
+bool parseOptionalHexHash(std::istringstream& in, uint32_t& outHash) {
+    std::string targetHex;
+    if (!(in >> targetHex)) return true;
+    char* tend = nullptr;
+    const unsigned long th = std::strtoul(targetHex.c_str(), &tend, 16);
+    if (tend == nullptr || *tend != '\0' || th == 0) return false;
+    outHash = static_cast<uint32_t>(th);
+    return true;
+}
+
+bool parseFamilyFilters(std::istringstream& in, GameItem& item) {
+    std::string tok1;
+    if (!(in >> tok1)) return true;
+    if (tok1 == "*") {
+        item.familyVariation = kFamilyCooldownAnyVariation;
+    } else {
+        char* end1 = nullptr;
+        const long v1 = std::strtol(tok1.c_str(), &end1, 10);
+        if (end1 == nullptr || *end1 != '\0' || v1 < -1 || v1 > 127) return false;
+        item.familyVariation = static_cast<int16_t>(v1);
+    }
+    std::string tok2;
+    if (!(in >> tok2)) return true;
+    char* end2 = nullptr;
+    const long c2 = std::strtol(tok2.c_str(), &end2, 10);
+    if (end2 == nullptr || *end2 != '\0' || c2 < 0 || c2 > 2) return false;
+    item.familyCategory = static_cast<uint8_t>(c2);
+    return true;
+}
+
+bool parseItemExtraFields(std::istringstream& in, GameItem& item,
+                          const std::unordered_map<uint32_t, size_t>& byHash) {
+    if (item.kind == 'd' || item.kind == 'a') {  // "<id> <kind> <key or set> <owner> <qualifier>"
+        std::string owner, qualifier;
+        if (!(in >> owner >> qualifier)) return false;
+        item.statOwner = static_cast<uint32_t>(std::strtoul(owner.c_str(), nullptr, 16));
+        item.statQualifier = static_cast<uint32_t>(std::strtoul(qualifier.c_str(), nullptr, 16));
+        return item.statOwner != 0 && item.statQualifier != 0;
+    }
+    if (item.kind == 'v') {  // "<id> v <set> <races of the circuit>"
+        return static_cast<bool>(in >> item.statMinimum) && item.statMinimum != 0;
+    }
+    if (item.kind == 'b' || item.kind == 'M') {  // "<id> <b|M> <key> [<locOrMissionHash>]"
+        item.statOwner = item.hash;
+        return parseOptionalHexHash(in, item.statOwner);
+    }
+    if (item.kind == 'F') {  // "<familyHash> F <key> [<variationIndex> [<categoryFilter>]]"
+        item.statOwner = item.hash;
+        item.familyVariation = kFamilyCooldownAnyVariation;
+        item.familyCategory = kFamilyCooldownAnyCategory;
+        if (!parseFamilyFilters(in, item)) return false;
+        if (item.familyVariation != kFamilyCooldownAnyVariation ||
+            item.familyCategory != kFamilyCooldownAnyCategory ||
+            byHash.find(item.hash) != byHash.end()) {
+            char syn[64];
+            std::snprintf(syn, sizeof(syn), "%08X:F:%d:%u:%s",
+                          item.statOwner, static_cast<int>(item.familyVariation),
+                          static_cast<unsigned>(item.familyCategory), item.progressKey.c_str());
+            item.hash = joaat(syn);
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
 bool GameItemMap::load(const std::filesystem::path& path) {
     m_items.clear();
     m_byHash.clear();
     m_sets.clear();
     m_pools.clear();
     m_poolItems.clear();
+    m_countedPools.clear();
     m_companions.clear();
     std::ifstream f(path);
     if (!f.is_open()) return false;
@@ -44,19 +113,11 @@ bool GameItemMap::load(const std::filesystem::path& path) {
         item.hash = static_cast<uint32_t>(hash);
         item.kind = kind[0];
         item.progressKey = key;
-        if (item.kind == 'd' || item.kind == 'a') {  // "<id> <kind> <key or set> <owner> <qualifier>"
-            std::string owner, qualifier;
-            if (!(in >> owner >> qualifier)) continue;
-            item.statOwner = static_cast<uint32_t>(std::strtoul(owner.c_str(), nullptr, 16));
-            item.statQualifier = static_cast<uint32_t>(std::strtoul(qualifier.c_str(), nullptr, 16));
-            if (item.statOwner == 0 || item.statQualifier == 0) continue;
-        }
-        if (item.kind == 'v') {  // "<id> v <set> <races of the circuit>"
-            if (!(in >> item.statMinimum) || item.statMinimum == 0) continue;
-        }
+        if (!parseItemExtraFields(in, item, m_byHash)) continue;
         if (m_byHash.emplace(item.hash, m_items.size()).second) {
             if (isSetKind(item.kind)) m_sets[item.progressKey].memberCount++;
             if (isPoolKind(item.kind)) m_poolItems[item.progressKey]++;
+            if (item.kind == 'n') m_countedPools.insert(item.progressKey);
             m_items.push_back(std::move(item));
         }
     }
@@ -107,6 +168,32 @@ bool gameStatOf(const GameItem& item, GameStat& out) {
         case 'v':
             stat.base = joaat("uniqueraceswon");
             stat.minimum = item.statMinimum;
+            break;
+        case 'o':  // opponent pool defeated at venue
+            stat.base = 0x68EA5B9Fu;
+            stat.isBool = true;
+            break;
+        case 'f':  // adventure mini-golf course completed (owner = course)
+            stat.base = joaat("coursecompleted");
+            stat.owner = item.hash;
+            stat.qualifier = 0;
+            stat.isBool = true;
+            break;
+        case 'l':  // free gym used (Muscle Sands)
+            stat.base = joaat("gymused");
+            stat.isBool = true;
+            break;
+        case 'e':  // arcade game started (owner = game, 1-member set of its cabinet markers)
+            stat.base = joaat("started");
+            stat.owner = item.hash;
+            stat.qualifier = 0;
+            stat.isBool = true;
+            break;
+        case 'M':  // stranger / side / optional mission medal (qual = 0, owner = missionHash, passed >= 1)
+            stat.base = joaat("highestmedal");
+            stat.owner = item.statOwner != 0 ? item.statOwner : item.hash;
+            stat.qualifier = 0;
+            stat.minimum = 1;
             break;
         default:
             return false;
@@ -267,13 +354,45 @@ bool LearnedItems::add(uint32_t hash, const std::string& key) {
     return true;
 }
 
+std::vector<std::string> GameItemMap::subPoolNames(const std::string& name) const {
+    std::vector<std::string> names;
+    if (name.empty()) return names;
+    const std::string prefix = name + "_";
+    for (const auto& [poolName, keys] : m_pools) {
+        if (poolName.size() > prefix.size() && poolName.rfind(prefix, 0) == 0 && !keys.empty()) {
+            names.push_back(poolName);
+        }
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+std::vector<std::string> GameItemMap::categoryPoolKeys(const std::string& name) const {
+    std::vector<std::string> merged;
+    std::unordered_set<std::string> seen;
+    auto appendPool = [&](const std::string& pName) {
+        const auto* keys = pool(pName);
+        if (!keys) return;
+        for (const auto& k : *keys) {
+            if (seen.insert(k).second) merged.push_back(k);
+        }
+    };
+    appendPool(name);
+    for (const auto& sub : subPoolNames(name)) appendPool(sub);
+    return merged;
+}
+
 void GameSyncResolver::completePool(const GameItemMap& map, const std::string& pool,
                                     std::vector<std::string>& outKeys) {
-    if (std::find(m_completedPools.begin(), m_completedPools.end(), pool) != m_completedPools.end()) return;
-    const auto* keys = map.pool(pool);
-    if (!keys) return;
-    m_completedPools.push_back(pool);
-    outKeys.insert(outKeys.end(), keys->begin(), keys->end());
+    auto completeOne = [&](const std::string& pName) {
+        if (std::find(m_completedPools.begin(), m_completedPools.end(), pName) != m_completedPools.end()) return;
+        const auto* keys = map.pool(pName);
+        if (!keys) return;
+        m_completedPools.push_back(pName);
+        outKeys.insert(outKeys.end(), keys->begin(), keys->end());
+    };
+    completeOne(pool);
+    for (const auto& sub : map.subPoolNames(pool)) completeOne(sub);
 }
 
 void GameSyncResolver::resolve(const GameItemMap& map, const std::vector<uint32_t>& foundHashes,
@@ -296,7 +415,9 @@ void GameSyncResolver::resolve(const GameItemMap& map, const std::vector<uint32_
             if (std::find(seen.begin(), seen.end(), hash) != seen.end()) continue;
             seen.push_back(hash);
             const size_t count = map.poolItemCount(item->progressKey);
-            if (pool && count == pool->size() && seen.size() == count) completePool(map, item->progressKey, outKeys);
+            if (pool && count > 0 && seen.size() == count && !map.hasCategoryCounter(item->progressKey)) {
+                completePool(map, item->progressKey, outKeys);
+            }
             continue;
         }
         if (!isSetKind(item->kind)) {
@@ -322,7 +443,13 @@ std::vector<std::string> resyncUnticks(const GameItemMap& map, const std::vector
                                        const std::vector<std::string>& keep) {
     const std::unordered_set<uint32_t> foundSet(found.begin(), found.end());
     const std::unordered_set<uint32_t> missing(notFound.begin(), notFound.end());
-    const std::unordered_set<std::string> kept(keep.begin(), keep.end());
+    std::unordered_set<std::string> kept(keep.begin(), keep.end());
+    {
+        GameSyncResolver confirmed;
+        std::vector<std::string> confirmedKeys;
+        confirmed.resolve(map, found, confirmedKeys, learned);
+        kept.insert(confirmedKeys.begin(), confirmedKeys.end());
+    }
     std::unordered_set<std::string> out;
     auto untick = [&](const std::string& key) {
         if (!key.empty() && kept.find(key) == kept.end()) out.insert(key);

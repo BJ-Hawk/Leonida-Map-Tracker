@@ -1,11 +1,14 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#include "family_cooldowns.h"
 
 namespace lmap {
 
@@ -35,17 +38,27 @@ struct GameItem {
     //     rise during play ticks the marker of the pool the player was at; nothing is known at load,
     // 'y' the same with the count of all optional tasks ("sidetaskscompleted"), for the labs: only right at one
     // 'u' the same with the count of standout vehicles in the game's compendium (int stats "studied": all the
-    //     vehicles less the base models): each rise ticks the nearest unticked standout vehicle around the player
+    //     vehicles less the base models): each rise ticks the nearest unticked standout vehicle around the player,
+    // 'o' opponent pool venue (bool stat 0x68EA5B9F.<venue>, owner story000; exact marker),
+    // 'f' adventure mini-golf course (bool stat "coursecompleted", owner = item.hash; exact marker),
+    // 'l' free gym without a membership document (bool stat "gymused".<gym>, owner story000; exact marker),
+    // 'e' arcade cabinet game (bool stat "started", owner = item.hash; progressKey holds the set name),
+    // 'b' discovery content location Done flag (MISC::_IS_STATE_FLAG_OF_CONTENT_LOCATION_SET(locHash, 7u); exact marker),
+    // 'M' stranger / side / optional mission medal (int stat "highestmedal", qual=0, owner=missionHash, min=1; exact marker),
+    // 'F' permanently exhausted street encounter / random event (Cooldowns.FamilyCooldowns expireTime == 0xFFFFFFFF; exact marker)
     char kind = 'c';
     std::string progressKey;
-    // Kinds 'd' and 'a' only: their statistic; hash is then the hash of "<owner>.<qualifier>".
+    // Kinds 'd' and 'a': their statistic owner/qualifier; kinds 'b', 'M', 'F': underlying location/mission/family hash
+    // when `hash` is a synthetic distinct key (defaults to `hash`).
     uint32_t statOwner = 0;
     uint32_t statQualifier = 0;
     uint32_t statMinimum = 1;  // kind 'v' only: races of the circuit
+    int16_t familyVariation = kFamilyCooldownAnyVariation;  // kind 'F': -1 = any variation, >= 0 = exact stage/loc index
+    uint8_t familyCategory = kFamilyCooldownAnyCategory;    // kind 'F': 0 = any category, 1 = StoryVariation, 2 = LocationIndex
 };
 
 // Kinds whose markers are ticked together once every member of the set is found.
-inline bool isSetKind(char kind) { return kind == 's' || kind == 'a' || kind == 'v'; }
+inline bool isSetKind(char kind) { return kind == 's' || kind == 'a' || kind == 'v' || kind == 'e'; }
 
 // Items the game only numbers, or the courses of a shooting range: their markers are ticked together once every member is found.
 struct GameItemSet {
@@ -69,10 +82,19 @@ public:
         auto it = m_pools.find(name);
         return it == m_pools.end() ? nullptr : &it->second;
     }
+    // Markers a category counter ('n', e.g. F00DFD81 -> "reading") can match: `pool(name)` plus any sub-pool
+    // `<name>_*` (such as `reading_conspiracy_prepper`) belonging to the same game collectable category.
+    std::vector<std::string> categoryPoolKeys(const std::string& name) const;
+    // Names of sub-pools `<name>_*` belonging to a category counter pool `name`.
+    std::vector<std::string> subPoolNames(const std::string& name) const;
     // Number of position items ('p', 'j', 'm', 'q') of a pool.
     size_t poolItemCount(const std::string& name) const {
         auto it = m_poolItems.find(name);
         return it == m_poolItems.end() ? 0 : it->second;
+    }
+    // Whether a pool has a category counter (kind 'n') because not every game id of its category is in the table.
+    bool hasCategoryCounter(const std::string& name) const {
+        return m_countedPools.find(name) != m_countedPools.end();
     }
 
 private:
@@ -80,6 +102,7 @@ private:
     std::unordered_map<std::string, GameItemSet> m_sets;
     std::unordered_map<std::string, std::vector<std::string>> m_pools;
     std::unordered_map<std::string, size_t> m_poolItems;
+    std::unordered_set<std::string> m_countedPools;
     std::unordered_map<std::string, std::vector<std::string>> m_companions;
     std::unordered_map<uint32_t, size_t> m_byHash;
 };
@@ -327,5 +350,70 @@ private:
 std::vector<std::string> resyncUnticks(const GameItemMap& map, const std::vector<uint32_t>& found,
                                        const std::vector<uint32_t>& notFound, const LearnedItems* learned,
                                        const std::vector<std::string>& keep);
+
+// Persistent character inventory ids in GTA 6 (Save Garage engine/guns.py, verified in game_scarlett_master.exe).
+// Passing 0..2 to _INVENTORY_GET_CHARACTER_INVENTORY_ID returns -1 because RAGE9 expects 0xC0000000-prefixed ids.
+constexpr uint32_t kLuciaInventoryId = 0xC0000002u;
+constexpr uint32_t kJasonInventoryId = 0xC0000003u;
+constexpr uint32_t kVirtualCharacterInventorySlots[3] = {0xC0000006u, 0xC0000007u, 0xC0000008u};
+
+// Deduplicated list of usable inventory ids for weapon-kit / gym-membership scanning across both protagonists.
+template <typename ValidFn>
+inline std::vector<uint32_t> collectInventoryIds(uint64_t pedInventoryRaw,
+                                                 const std::vector<uint64_t>& extraRaws,
+                                                 bool hasValidator, ValidFn&& isValid) {
+    std::vector<uint32_t> ids;
+    auto tryAdd = [&](uint64_t raw, bool validate) {
+        const uint32_t id = static_cast<uint32_t>(raw & 0xFFFFFFFFull);
+        if (id == 0 || id == 0xFFFFFFFFu) return;
+        if (std::find(ids.begin(), ids.end(), id) != ids.end()) return;
+        if (validate && hasValidator && !isValid(id)) return;
+        ids.push_back(id);
+    };
+    tryAdd(pedInventoryRaw, false);
+    tryAdd(kLuciaInventoryId, true);
+    tryAdd(kJasonInventoryId, true);
+    for (uint64_t raw : extraRaws) tryAdd(raw, true);
+    return ids;
+}
+
+// Script-side per-save scan cursors and deduplication state, reset atomically whenever another save loads.
+struct SyncSessionFlags {
+    bool scanBaselineDone = false;
+    bool statBaselineDone = false;
+    size_t scanCursor = 0;
+    size_t statCursor = 0;
+    size_t opCursor = 0;
+    size_t kitCursor = 0;
+    size_t discCursor = 0;
+    uint64_t scanResumeMs = 0;
+    uint64_t statResumeMs = 0;
+    uint64_t extraResumeMs = 0;
+    bool extraSummaryLogged = false;
+    size_t extraLastTotal = 0;
+    size_t statLastLogged = static_cast<size_t>(-1);
+
+    void reset(std::unordered_set<uint32_t>& told, std::vector<bool>& scanReported,
+               std::vector<bool>& opReported, std::vector<bool>& opAnswered,
+               std::vector<bool>& kitReported,
+               std::vector<bool>* discReported = nullptr, std::vector<bool>* discAnswered = nullptr,
+               std::vector<bool>* famReported = nullptr, std::vector<bool>* famAnswered = nullptr) {
+        scanBaselineDone = statBaselineDone = false;
+        scanCursor = statCursor = opCursor = kitCursor = discCursor = 0;
+        scanResumeMs = statResumeMs = extraResumeMs = 0;
+        extraSummaryLogged = false;
+        extraLastTotal = 0;
+        statLastLogged = static_cast<size_t>(-1);
+        told.clear();
+        std::fill(scanReported.begin(), scanReported.end(), false);
+        std::fill(opReported.begin(), opReported.end(), false);
+        std::fill(opAnswered.begin(), opAnswered.end(), false);
+        std::fill(kitReported.begin(), kitReported.end(), false);
+        if (discReported) std::fill(discReported->begin(), discReported->end(), false);
+        if (discAnswered) std::fill(discAnswered->begin(), discAnswered->end(), false);
+        if (famReported) std::fill(famReported->begin(), famReported->end(), false);
+        if (famAnswered) std::fill(famAnswered->begin(), famAnswered->end(), false);
+    }
+};
 
 }  // namespace lmap

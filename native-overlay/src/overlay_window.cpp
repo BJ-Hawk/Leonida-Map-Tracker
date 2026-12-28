@@ -547,6 +547,9 @@ void OverlayWindow::threadMain() {
     m_state.data.loadAll(m_state.baseDir);
     m_state.data.applyMarkerLanguage(m_state.baseDir / "data", m_state.cfg.uiLanguage);
     foldGamersky(m_state.data, m_state.cfg, m_state.iniPath, ProgressStore::now());
+    if (const int mirrored = m_state.data.syncGamerskyTwins(); mirrored > 0) {
+        vh::log("Gamersky: %d linked marker(s) mirrored between Gamersky and MapGenie", mirrored);
+    }
     GameItemMap gameItems;
     const bool hasGameItems = gameItems.load(m_state.baseDir / "data" / "game_items.txt");
     if (m_bridge) m_bridge->gameSyncEnabled.store(m_state.cfg.gameSync, std::memory_order_relaxed);
@@ -596,7 +599,10 @@ void OverlayWindow::threadMain() {
     // Marker -> its game item, for the text of the game's card on the blip
     std::unordered_map<std::string, std::pair<char, uint32_t>> itemOfKey;
     for (const auto& item : gameItems.items()) {
-        if (item.kind == 'c' || item.kind == 'k' || item.kind == 'g') itemOfKey.emplace(item.progressKey, std::make_pair(item.kind, item.hash));
+        if (item.kind == 'c' || item.kind == 'k' || item.kind == 'g' ||
+            item.kind == 'b' || item.kind == 'M' || item.kind == 'F') {
+            itemOfKey.emplace(item.progressKey, std::make_pair(item.kind, item.hash));
+        }
     }
     // Research (cursor_probe=2): while the map is open, five times a second, the floats of the map
     // camera and map manager objects that changed, with the mouse position, to cursor_probe.txt
@@ -757,6 +763,9 @@ void OverlayWindow::threadMain() {
                 m_state.setGamePins(gamePins);
                 m_redraw.reset();
             }
+            if (m_bridge->saveReloaded.exchange(false, std::memory_order_acq_rel)) {
+                gameSyncResolver = GameSyncResolver{};
+            }
             foundHashes.clear();
             m_bridge->takeFound(foundHashes);
             foundAt.clear();
@@ -768,7 +777,12 @@ void OverlayWindow::threadMain() {
                 // marker of their pool, learnt when it is close enough to be trusted
                 for (const auto& at : foundAt) {
                     const GameItem* item = gameItems.find(at.hash);
-                    const auto* pool = item ? gameItems.pool(item->progressKey) : nullptr;
+                    if (!item) continue;
+                    const std::vector<std::string> catPoolKeys =
+                        (item->kind == 'n') ? gameItems.categoryPoolKeys(item->progressKey) : std::vector<std::string>{};
+                    const auto* pool = (item->kind == 'n')
+                        ? (catPoolKeys.empty() ? nullptr : &catPoolKeys)
+                        : gameItems.pool(item->progressKey);
                     if (!pool) continue;
                     if (isCounterKind(item->kind) && !countsEachPlaceOnce(item->kind)) {
                         const CounterReach reach = counterReach(item->kind);
