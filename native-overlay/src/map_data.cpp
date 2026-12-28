@@ -498,8 +498,53 @@ bool MapDataStore::loadDistricts(const std::filesystem::path& path) {
         d.wx = xs[mid];
         d.wy = ys[mid];
     }
+    if (!m_markerLangCode.empty()) applyDistrictLanguage(m_markerLangCode);
     vh::log("Districts: %zu, %d markers", districts.size(), markers);
     return true;
+}
+
+void MapDataStore::applyDistrictLanguage(const std::string& code) {
+    for (auto& d : districts) d.wnameLocal.clear();
+    if (code != "zh") return;
+    static const std::pair<const char*, const wchar_t*> kDistrictsZh[] = {
+        {"Port Gellhorn", L"盖尔霍恩港"},
+        {"Gellhorn", L"盖尔霍恩"},
+        {"Crude Islands", L"原油群岛"},
+        {"Grayson", L"格里森"},
+        {"Bonanza", L"博南扎"},
+        {"Kalaga", L"卡拉加"},
+        {"Millport", L"米尔波特"},
+        {"Waning Sands", L"晚宁沙地"},
+        {"Ambrosia", L"安柏西亚"},
+        {"Kelly County", L"凯利郡"},
+        {"Emerald Springs", L"翡翠泉"},
+        {"Capri", L"卡普里"},
+        {"Belville", L"贝尔镇"},
+        {"Vice Beach", L"罪恶海滩"},
+        {"Leaf Links", L"叶链岛"},
+        {"Starfish Island", L"海星岛"},
+        {"Downtown", L"市中心"},
+        {"Stockyard", L"牲畜场区"},
+        {"Little Cuba", L"小古巴"},
+        {"Rockridge", L"洛克里奇"},
+        {"Balsero", L"巴尔塞罗"},
+        {"VCIA", L"罪恶城国际机场"},
+        {"Tequesta", L"泰奎斯塔"},
+        {"Gloriana Key", L"葛落丽亚纳礁岛"},
+        {"Southside", L"南区"},
+        {"Hamlet", L"哈姆雷特"},
+        {"Grassrivers", L"大草泽"},
+        {"Key Lento", L"兰托礁岛"},
+        {"Riquezas Keys", L"里克萨斯礁岛"},
+    };
+    for (auto& d : districts) {
+        for (const auto& [en, zh] : kDistrictsZh) {
+            if (d.name == en) {
+                d.wnameLocal = zh;
+                break;
+            }
+        }
+    }
 }
 
 void MapDataStore::categoryCounts(MapSource source, int catIndex, int& outCollected, int& outTotal) const {
@@ -767,28 +812,59 @@ static void clearLocalTexts(Dataset& ds) {
     }
 }
 
-bool MapDataStore::applyMarkerLanguage(const std::filesystem::path& dataDir, const std::string& code) {
-    clearLocalTexts(mapgenie);
-    clearLocalTexts(gamersky);
-    foldGamersky = !code.empty() && code.rfind("zh", 0) != 0;
-    if (code.empty()) return false;
-    Json root;
-    const bool found = readMarkerTexts(dataDir, code, root);
-    if (found) applyTexts(mapgenie, root);
-    if (code.rfind("zh", 0) == 0) return found;  // Gamersky's own language
-    // Gamersky is in Chinese (#32). In the other languages, the most precise text first: this language's own,
-    // the one of the same object at MapGenie (gamersky_links.txt), then the English one
-    for (const auto& [from, to] : gamerskyLinks) {
+static void applyDistrictOverridesFromJson(std::vector<MapDataStore::District>& districts, const Json& root) {
+    const Json* dNames = root.get("districts");
+    if (!dNames || !dNames->isObject()) return;
+    for (auto& d : districts) {
+        if (const Json* t = dNames->get(d.name); t && t->isString()) {
+            d.wnameLocal = MapDataStore::utf8ToWide(t->str);
+        }
+    }
+}
+
+static void applyGamerskyPart(Dataset& gamersky, const Json& root, bool onlyMissing = false) {
+    if (const Json* part = root.get("gamersky"); part && part->isObject()) {
+        applyTexts(gamersky, *part, onlyMissing);
+    }
+}
+
+static void copyLinkedMapgenieTextsToGamersky(Dataset& gamersky, const Dataset& mapgenie,
+                                              const std::vector<std::pair<int, int>>& links) {
+    for (const auto& [from, to] : links) {
         Marker& m = gamersky.markers[static_cast<size_t>(from)];
         const Marker& same = mapgenie.markers[static_cast<size_t>(to)];
         m.wtitleLocal = same.displayTitle();
         m.wdescLocal = same.guideText();
         m.hideData = true;
     }
+}
+
+bool MapDataStore::applyMarkerLanguage(const std::filesystem::path& dataDir, const std::string& code) {
+    m_markerLangCode = code;
+    clearLocalTexts(mapgenie);
+    clearLocalTexts(gamersky);
+    applyDistrictLanguage(code);
+    const bool isZh = (code.rfind("zh", 0) == 0);
+    foldGamersky = !code.empty() && !isZh;
+    if (code.empty()) return false;
+
+    Json root;
+    const bool found = readMarkerTexts(dataDir, code, root);
+    if (found) {
+        applyTexts(mapgenie, root);
+        applyDistrictOverridesFromJson(districts, root);
+    }
+    if (isZh) {
+        if (found) applyGamerskyPart(gamersky, root);
+        return found;  // Gamersky's own language
+    }
+    // Gamersky is in Chinese (#32). In the other languages, the most precise text first: this language's own,
+    // the one of the same object at MapGenie (gamersky_links.txt), then the English one
+    copyLinkedMapgenieTextsToGamersky(gamersky, mapgenie, gamerskyLinks);
     // Some ids exist in both sources: Gamersky has its own part of the file
-    if (const Json* part = found ? root.get("gamersky") : nullptr; part && part->isObject()) applyTexts(gamersky, *part);
+    if (found) applyGamerskyPart(gamersky, root);
     if (Json english; code != "en" && readMarkerTexts(dataDir, "en", english)) {
-        if (const Json* part = english.get("gamersky"); part && part->isObject()) applyTexts(gamersky, *part, true);
+        applyGamerskyPart(gamersky, english, true);
     }
     return found;
 }
