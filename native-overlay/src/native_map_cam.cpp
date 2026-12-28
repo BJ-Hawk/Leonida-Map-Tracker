@@ -640,7 +640,8 @@ bool AutoSyncDelay::update(double nowSec, double frameSec, int frameSamples, boo
 
 bool frameGenLoaded() {
     for (const wchar_t* name : {L"sl.dlss_g.dll", L"nvngx_dlssg.dll", L"libxess_fg.dll",
-                                L"amd_fidelityfx_framegeneration_dx12.dll"}) {
+                                L"amd_fidelityfx_framegeneration_dx12.dll",
+                                L"MFGUnlocker.dll", L"RTX40MFG.asi", L"RTXMFG.asi"}) {
         if (GetModuleHandleW(name) != nullptr) return true;
     }
     return false;

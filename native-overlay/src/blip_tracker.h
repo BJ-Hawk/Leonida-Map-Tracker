@@ -606,18 +606,37 @@ public:
     }
 
     // Once per publication, including the empty list sent when switched off.
-    void refresh(const std::vector<SharedBridge::MinimapTarget>& targets, size_t maxChecks = SIZE_MAX) {
+    // When `moveCoords` is provided (MAP::SET_BLIP_COORDS), a non-live minimap pin whose appearance
+    // changed only because its coordinates moved is updated in place on the same tick.
+    template <class MoveFn>
+    void refresh(const std::vector<SharedBridge::MinimapTarget>& targets, size_t maxChecks, MoveFn&& moveCoords) {
         invalidatePan();
         if (targets.empty()) return retireAll();
-        std::unordered_multimap<uint64_t, uint64_t> wanted;
+        std::unordered_multimap<uint64_t, const SharedBridge::MinimapTarget*> wanted;
         wanted.reserve(targets.size());
-        for (const auto& t : targets) wanted.emplace(t.markerId, t.id);
+        for (const auto& t : targets) wanted.emplace(t.markerId, &t);
         for (auto it = entries.begin(); it != entries.end(); ++it) {
             if (it->leaving) continue;
             const auto [first, last] = wanted.equal_range(it->marker);
-            if (std::none_of(first, last, [&](const auto& t) { return t.second == it->appearance; })) retire(it);
+            const bool exact = std::any_of(first, last, [&](const auto& kv) { return kv.second->id == it->appearance; });
+            if (exact) continue;
+            if (!it->live.style && !it->area.id && it->pin.id && first != last) {
+                const auto& cand = *first->second;
+                if (cand.radius <= 0.0f && !cand.live && locate(it->pin, *it) &&
+                    moveCoords(it->pin.id, cand, it->style)) {
+                    it->displayX = static_cast<float>(cand.wx);
+                    it->displayY = static_cast<float>(cand.wy);
+                    it->appearance = cand.id;
+                    continue;
+                }
+            }
+            retire(it);
         }
         validateSome(maxChecks);
+    }
+
+    void refresh(const std::vector<SharedBridge::MinimapTarget>& targets, size_t maxChecks = SIZE_MAX) {
+        refresh(targets, maxChecks, [](int, const SharedBridge::MinimapTarget&, uint32_t) { return false; });
     }
 
     // The cursor survives publications. Visit each live pin at most once per

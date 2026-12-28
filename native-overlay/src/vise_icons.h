@@ -44,6 +44,11 @@ inline constexpr bool kViseMayComeLater = false;
 inline constexpr bool kViseMayComeLater = true;
 #endif
 
+// Default parent style for VISE custom minimap/map icons: blip_style_pickup_object (0x7D199FA6).
+// Leaving parent_style = 0 causes VISE to default to BLIP_STYLE_SAFEHOUSE (0xFA79D23F), whose
+// blip_data.zmt record forces radar edge-clamping ("always"), pinning 100-300 m blips to the minimap rim.
+inline constexpr uint32_t kDefaultViseParentStyle = 0x7D199FA6u;
+
 class ViseMapIcons {
 public:
     static constexpr int kMaxNames = 40;      // of VISE's 64, for the other mods
@@ -425,7 +430,8 @@ private:
         vise_gameui_map_style_v1 style{};
         style.size = sizeof(style);
         style.name = name.c_str();
-        style.sprite = s.sprite;  // parent 0: the safehouse's style, so the map's filters show it with those
+        style.sprite = s.sprite;
+        style.parent_style = kDefaultViseParentStyle;  // short-range pickup parent (never BLIP_STYLE_SAFEHOUSE edge-clamp)
         if (scale != 1.0f) {
             style.flags = VISE_GAMEUI_MAP_STYLE_SCALE;
             style.scale = scale;

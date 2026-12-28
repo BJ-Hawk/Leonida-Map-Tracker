@@ -50,8 +50,10 @@ bool windowsCursorUsable(bool showing, bool hasPicture, const RECT& clip);
 bool windowsCursorUsableNow();
 
 // The place of the game's own map cursor in the view, when that is the one the mouse moves: Windows' cursor
-// cannot be followed, and the game's is off the centre, where a controller leaves it.
-bool steeredMapCursor(const NativeMapSnapshot& map, bool windowsCursorOk, float viewW, float viewH, float& x, float& y);
+// cannot be followed, and the game's is off the centre (or has already been steered off the centre during this
+// map session, so passing back across the exact centre does not drop into a deadzone hole).
+bool steeredMapCursor(const NativeMapSnapshot& map, bool windowsCursorOk, float viewW, float viewH, float& x, float& y,
+                      bool gameCursorEverMoved = false);
 
 // What points at the map's markers: Windows' cursor, the game's own cursor (steeredMapCursor), or the
 // controller's selector. A pointer that moves is the mouse; the map panning with both pointers still is the
@@ -68,21 +70,21 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
 // collection filtering are still checked against the current frame.
 class RaisedSpotCache {
 public:
-    bool matches(const OverlayAppState& st) const;
-    int pick(const OverlayAppState& st, float& height);
+    bool matches(const OverlayAppState& st, float sideDip = 30.0f) const;
+    int pick(const OverlayAppState& st, float& height, float sideDip = 30.0f);
 
 private:
     const OverlayAppState* m_owner = nullptr;
     uint64_t m_revision = 0;
     NativeMapSnapshot m_map{};
-    float m_viewW = 0, m_viewH = 0, m_sx = 0, m_sy = 0;
+    float m_viewW = 0, m_viewH = 0, m_sx = 0, m_sy = 0, m_sideDip = 30.0f;
     int m_spot = -1;
     float m_height = 0;
 };
 
 enum class MapPointer { Windows, GameCursor, PadSelector };
 MapPointer chooseMapPointer(bool& padSelector, bool windowsCursorMoved, bool gameCursorSteered, bool gameCursorMoved,
-                            bool mapPanned);
+                            bool mapPanned, bool mouseActiveRecently = false, bool padInputActive = false);
 
 // Fades the pins while the pointer rests on the map off them (OverlayAppState::pinFade), back when it moves
 void updatePinFade(OverlayAppState& st, double dt);
@@ -100,6 +102,9 @@ public:
     // Per-frame update: tracks OS cursor hover over native map & keyboard hotkeys
     void updateFrame(OverlayAppState& st, SharedBridge& bridge, const PlayerTelemetry& tel,
                      HWND gameHwnd, float dpi, double dt);
+    // Re-evaluates pause-map hover against freshly rendered `st.visiblePins` (eliminating 1-frame pan/open lag).
+    // Returns true when `st.hoveredMarker` changed.
+    bool syncHoverToVisiblePins(OverlayAppState& st);
 
     // Win32 handlers (active while Control Menu is open)
     void onMouseMove(OverlayAppState& st, float x, float y);
@@ -119,8 +124,17 @@ public:
     static constexpr double kPadCollectM = 60.0;  // "found" without a route: the nearest marker within this
 
 private:
+    static constexpr uint64_t kMouseActivityHoldMs = 700;
+
     MarkerRef pickProjectedPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
-                                   MarkerRef currentHover = {}) const;
+                                   MarkerRef currentHover = {}, float* outDistDip = nullptr) const;
+    MarkerRef pickLiveMapPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
+                                 MarkerRef currentHover = {}, float* outDistDip = nullptr) const;
+    MarkerRef pickMapMarkerAt(const OverlayAppState& st, float sx, float sy, float pinRadiusDip,
+                              float raisedSideDip, float raisedMatchDip, MarkerRef currentHover,
+                              float* outRaisedHeight = nullptr, float* outPinX = nullptr,
+                              float* outPinY = nullptr, float* outHitDistDip = nullptr) const;
+    void noteMouseActivity(uint64_t nowMs) { m_lastMouseActivityMs = nowMs; }
     void resetMapPointer(OverlayAppState& st);
     void toggleOverlay(OverlayAppState& st);
     void executeButton(OverlayAppState& st, SharedBridge& bridge, const PlayerTelemetry& tel, int btnId, int dir = 1);
@@ -165,6 +179,12 @@ private:
     MapPadReader m_mapPadReader;
     MapPadHold m_mapPadHold;
     bool m_haveSelectorRef = false;
+    bool m_gameCursorEverMoved = false;
+    bool m_lastPointerWasPad = false;
+    bool m_hasAltPadProbe = false;
+    float m_altPadProbeX = 0.0f;
+    float m_altPadProbeY = 0.0f;
+    uint64_t m_lastMouseActivityMs = 0;
     bool m_steeredLogged = false;
     bool m_padSelectorLogged = false;
     bool m_raisedLogged = false;

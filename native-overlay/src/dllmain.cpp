@@ -584,6 +584,8 @@ void scriptLoop() {
     bool blipFailureLogged = false;
     const bool hasBlipSprite = vh::nativeAvailable(ID_SET_BLIP_SPRITE);
     const bool hasBlipLabel = vh::nativeAvailable(ID_SET_BLIP_LABEL_KEY);
+    const bool hasBlipModifier = vh::nativeAvailable(lmap::ID_BLIP_ADD_MODIFIER);
+    const bool hasSetBlipCoords = vh::nativeAvailable(ID_SET_BLIP_COORDS);
     // The marker's own name on the game's card (blip_text.h), on the known build only: the game calls back into the mod
     const bool hasBlipText = g_bridge.gameVersion == kSyncBuild && vh::nativeAvailable(lmap::ID_BLIP_SET_TEXT);
     bool blipTextLogged = false;
@@ -1386,7 +1388,19 @@ void scriptLoop() {
                 pool = readBudget();
                 blipTargets.resize(pool.fit(blipTargets, g_blips.handleCount(), hasBlipRadius));
             }
-            g_blips.refresh(blipTargets, liveTargets ? 0 : SIZE_MAX);
+            const float moveFallbackZ = static_cast<float>(tel.wz);
+            g_blips.refresh(blipTargets, liveTargets ? 0 : SIZE_MAX,
+                            [&](int pinHandle, const lmap::SharedBridge::MinimapTarget& t, uint32_t curOwnStyle) {
+                if (!hasSetBlipCoords || (t.icon != nullptr) != (curOwnStyle != 0u)) return false;
+                if (t.icon && curOwnStyle != 0u) {
+                    const uint32_t wantStyle = g_viseIcons.styleFor(t.iconName, *t.icon,
+                        [](uint32_t own) { return g_blips.usesStyle(own); });
+                    if (wantStyle != curOwnStyle) return false;
+                }
+                const vh::Vector3 movedPos{static_cast<float>(t.wx), static_cast<float>(t.wy), moveFallbackZ, 0.0f};
+                vh::invoke<void>(ID_SET_BLIP_COORDS, static_cast<uint64_t>(static_cast<uint32_t>(pinHandle)), movedPos);
+                return true;
+            });
         }
         bool pinsChanged = canPublish && liveTargets && g_blips.validateSome(Pool::batch);
         if (canUpdate && g_blips.retryRemovals(Pool::batch)) {
@@ -1500,6 +1514,10 @@ void scriptLoop() {
                 g_blips.track(target.markerId, target.id, pos, handle, area, ownStyle, live,
                               liveLabel, target.name);
                 const bool exists = handle != 0;
+                if (exists && !target.live && hasBlipModifier) {
+                    vh::invoke<int>(lmap::ID_BLIP_ADD_MODIFIER, static_cast<uint64_t>(static_cast<uint32_t>(handle)),
+                                    static_cast<uint64_t>(kBlipModifierShortRange));
+                }
                 if (exists) pinsChanged = true;
                 const bool setSprite = exists && !ownStyle && target.sprite != 0 && hasBlipSprite;
                 if (setSprite) {
