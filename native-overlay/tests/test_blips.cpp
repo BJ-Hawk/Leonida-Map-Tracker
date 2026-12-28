@@ -234,6 +234,86 @@ void checkNativeArtQueue() {
     std::puts("[PASS] The VISE variant pool stops at 2048 variants without spending standard revisions or retrying");
 }
 
+void checkRendererArtwork() {
+    using Icons = lmap::ViseMapIcons;
+    VariantApi api;
+    ArtApi::instance = &api;
+    Icons bank;
+    CHECK(bank.attachTo(ArtApi::attach, VariantApi::add));
+    const auto free = [](uint32_t) { return false; };
+    auto family = std::make_shared<lmap::IconFamily>();
+    for (auto& cell : family->cells)
+        cell = std::make_shared<lmap::IconPixels>(lmap::IconPixels{std::vector<uint8_t>(32*32*4, 255), 32, 32});
+    lmap::IconCatalog catalog;
+    for (int i = 0; i < 96; ++i) catalog.emplace_back(std::to_string(i), family);
+
+    // Default Overlay and Mod icons need no sprite holds or world variants.
+    bank.releaseUnused(false, free);
+    CHECK(!api.sprites && !api.styles && !api.calls && !bank.pendingArtwork());
+    auto pixel = *family->cells[0];
+    const auto nearby = [&](int i) {
+        pixel.rgba[0] = uint8_t(i);
+        return bank.styleFor("near" + std::to_string(i), pixel);
+    };
+    for (int i = 0; i < 20; ++i) CHECK(nearby(i));
+    const auto first = nearby(0);
+    CHECK(first && api.styles == 20 && api.sprites == 20 && !api.calls && bank.picturesMade() == 20);
+    bank.releaseUnused(false, [first](uint32_t s) { return s != first; });
+    CHECK(nearby(20) && api.styles == 20 && bank.picturesMade() == 21 && !api.calls);
+    bank.releaseUnused(false, free);
+    CHECK(nearby(0) == first && bank.picturesMade() == 21);
+    // Keep an owner through the handoff. Its name must not be overwritten.
+    bank.releaseUnused(true, [first](uint32_t s) { return s == first; });
+    CHECK(!bank.startCatalog(catalog) && api.styles == 1 && !api.calls);
+    bank.releaseUnused(true, free);
+    CHECK(!api.sprites && !api.styles);
+    // One design can move to a second slot when the first is busy. Both
+    // assignments must remain reusable without spending more picture slots.
+    for (int i = 21; i < Icons::kMaxNames; ++i) CHECK(nearby(i));
+    CHECK(nearby(0) == first);
+    for (int i = 1; i < Icons::kMaxNames; ++i) CHECK(nearby(i));
+    CHECK(nearby(40) == first);
+    pixel.rgba[0] = 0;
+    const auto second = bank.styleFor("near0", pixel, [first](uint32_t s) { return s == first; });
+    CHECK(second && second != first);
+    const int spent = bank.picturesMade();
+    for (int i = 0; i < 10; ++i) {
+        bank.releaseUnused(false, free);
+        CHECK(nearby(0) == first);
+        bank.releaseUnused(false, free);
+        CHECK(nearby(40) == first);
+        pixel.rgba[0] = 0;
+        CHECK(bank.styleFor("near0", pixel, [first](uint32_t s) { return s == first; }) == second);
+        CHECK(bank.picturesMade() == spent);
+    }
+    // Even after the minimap has exhausted its own allowance, Game can start.
+    for (int i = spent; i < Icons::kMaxPictures - 1; ++i) CHECK(nearby(i));
+    CHECK(!nearby(Icons::kMaxPictures) && bank.namesUsed() == Icons::kMaxNames);
+    bank.releaseUnused(true, free);
+    CHECK(bank.startCatalog(catalog) && bank.picturesMade() == Icons::kMaxPictures);
+    const auto worldStyle = bank.worldStyle();
+    for (int i = 0; i < 12; ++i) CHECK(bank.preparePicture());
+    const auto firstImage = bank.categoryArt("0")->pictureFor(0, 0).record;
+    CHECK(firstImage && api.calls == 12);
+    bank.releaseUnused(false, [worldStyle](uint32_t s) { return s == worldStyle; });
+    CHECK(api.styles == 1 && bank.worldStyle() == worldStyle);
+    bank.releaseUnused(false, free);
+    CHECK(!api.styles && !api.sprites && !bank.worldStyle() && !bank.pendingArtwork());
+    CHECK(!bank.preparePicture() && api.calls == 12);
+    CHECK(nearby(0) == first && !bank.pendingArtwork());
+    bank.releaseUnused(true, free);
+    CHECK(bank.startCatalog(catalog) && bank.worldStyle() == worldStyle);
+    while (bank.pendingArtwork()) CHECK(bank.preparePicture());
+    CHECK(api.calls == 1824 && bank.categoryArt("0")->pictureFor(0, 0).record == firstImage);
+    bank.releaseUnused(false, free);
+    CHECK(!api.styles && !api.sprites && bank.startCatalog(catalog));
+    CHECK(!bank.pendingArtwork() && bank.readyPictures() == 1824 && api.calls == 1824);
+    bank.releaseAll();
+    CHECK(!api.sprites && !api.styles);
+    ArtApi::instance = nullptr;
+    std::puts("[PASS] Overlay starts empty, 20 nearest use standard sprites, Game resumes 1824 variants without duplicates");
+}
+
 void checkPinPixels() {
     using Art = lmap::PinArt;
     lmap::IconPixels source{std::vector<uint8_t>(96 * 96 * 4, 0), 96, 96};
@@ -961,6 +1041,7 @@ void checkCollectedPin(const lmap::LiveMapPool& pool, uint32_t style) {
 int main() {
     checkPinPixels();
     checkNativeArtQueue();
+    checkRendererArtwork();
     checkViewPriority();
     checkFilterSwap();
     vh::api().nativeInit = [](uint64_t id) { native = id; argCount = 0; };

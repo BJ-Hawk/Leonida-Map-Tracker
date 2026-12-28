@@ -151,7 +151,7 @@ struct WidgetBounds {
     float width, height, left, top;
 };
 
-MapDescriptionBounds normalizedBounds(const WidgetBounds& canvas, const WidgetBounds& box) {
+MapPanelRect normalizedBounds(const WidgetBounds& canvas, const WidgetBounds& box) {
     // The UI canvas can differ from the viewport used for map projection.
     if (!(canvas.width > 0 && canvas.height > 0 && std::isfinite(canvas.width) && std::isfinite(canvas.height) &&
           box.width > 0 && box.width <= canvas.width && box.height > 0 && box.height <= canvas.height)) return {};
@@ -161,7 +161,7 @@ MapDescriptionBounds normalizedBounds(const WidgetBounds& canvas, const WidgetBo
             std::min(1.f, (x + box.width) / canvas.width), std::min(1.f, (y + box.height) / canvas.height)};
 }
 
-MapDescriptionBounds widgetRect(const WidgetBounds& canvas, uint64_t widget, float sx, float sy) {
+MapPanelRect widgetRect(const WidgetBounds& canvas, uint64_t widget, float sx, float sy) {
     WidgetBounds box;
     std::memcpy(&box, reinterpret_cast<const void*>(widget + kWidgetBounds), sizeof(box));
     // Positions already include the parent transform. Only sizes are local.
@@ -173,47 +173,61 @@ MapDescriptionBounds widgetRect(const WidgetBounds& canvas, uint64_t widget, flo
 // The action under a detail card (e.g. Invite Lucia) has a zero-height
 // layout row. Its visible button and label supply the actual edges.
 // PengVIn wraps __try in a lambda, so its returns need a deducible type.
-MapDescriptionBounds readActionSeh(uintptr_t base, uint64_t content, const WidgetBounds& canvas, float sx, float sy) {
+MapPanelRect readActionSeh(uintptr_t base, uint64_t content, const WidgetBounds& canvas, float sx, float sy) {
     __try {
         const auto row = visibleChild(content, 1, base + kActionRowVtable);
-        if (!row) return MapDescriptionBounds{};
+        if (!row) return MapPanelRect{};
         const auto button = visibleChild(row, 0, base + kButtonVtable);
         const auto label = visibleChild(row, 1, base + kTextVtable);
-        if (!button || !label) return MapDescriptionBounds{};
+        if (!button || !label) return MapPanelRect{};
         float scale[2];
         std::memcpy(scale, reinterpret_cast<const void*>(row + kWidgetScale), sizeof(scale));
         const auto key = widgetRect(canvas, button, sx * scale[0], sy * scale[1]);
         const auto text = widgetRect(canvas, label, sx * scale[0], sy * scale[1]);
-        if (key == MapDescriptionBounds{} || text == MapDescriptionBounds{}) return MapDescriptionBounds{};
-        return MapDescriptionBounds{std::min(key.left, text.left), std::min(key.top, text.top),
-                                    std::max(key.right, text.right), std::max(key.bottom, text.bottom)};
+        if (key == MapPanelRect{} || text == MapPanelRect{}) return MapPanelRect{};
+        return MapPanelRect{std::min(key.left, text.left), std::min(key.top, text.top),
+                            std::max(key.right, text.right), std::max(key.bottom, text.bottom)};
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return {};
     }
 }
 
-enum class DescriptionSlot : uint32_t { Mission = 1, Floating = 3 };
+// The compact column has its own background sized to the visible categories.
+// The adjacent list shares the grid but has a different height.
+MapPanelRect categoryColumnRect(uintptr_t base, uint64_t grid, const WidgetBounds& canvas, float sx, float sy) {
+    const auto columns = visibleChild(grid, 1, base + kGridVtable);
+    const auto column = visibleChild(columns, 0, base + kRowVtable);
+    const auto background = visibleChild(column, 0, base + kBackdropVtable);
+    if (!background) return {};
+    float scale[2];
+    std::memcpy(scale, reinterpret_cast<const void*>(column + kWidgetScale), sizeof(scale));
+    return widgetRect(canvas, background, sx * scale[0], sy * scale[1]);
+}
+
+enum class PanelSlot : uint32_t { Mission = 1, Categories = 2, Floating = 3 };
 
 // Guard each branch independently so rebuilding one panel cannot drop the other.
-MapDescriptionBounds readDescriptionSeh(uintptr_t base, uint64_t cam, DescriptionSlot slot,
-                                        MapDescriptionBounds* action = nullptr) {
+MapPanelRect readPanelSeh(uintptr_t base, uint64_t cam, PanelSlot slot, MapPanelRect* action = nullptr) {
     __try {
         const auto controls = mapControls(base, cam);
         if (!controls || *reinterpret_cast<const uint8_t*>(controls + kWidgetVisible) != 1)
-            return MapDescriptionBounds{};
+            return MapPanelRect{};
         const auto container = visibleChild(controls, static_cast<uint32_t>(slot), base + kMapContainerVtable);
         const auto row = visibleChild(container, 0, base + kRowVtable);
         const auto grid = visibleChild(row, 0, base + kGridVtable);
-        const auto content = slot == DescriptionSlot::Floating ? visibleChild(grid, 0, base + kGridVtable) : 0;
-        const auto backdrop = slot == DescriptionSlot::Mission
-            ? visibleChild(grid, 0, base + kBackdropVtable) : floatingBackdrop(base, content);
-        if (!backdrop) return MapDescriptionBounds{};
+        if (!grid) return MapPanelRect{};
         WidgetBounds canvas;
         float scale[2];
         std::memcpy(&canvas, reinterpret_cast<const void*>(controls + kWidgetBounds), sizeof(canvas));
         std::memcpy(scale, reinterpret_cast<const void*>(row + kWidgetScale), sizeof(scale));
+        if (slot == PanelSlot::Categories)
+            return categoryColumnRect(base, grid, canvas, scale[0], scale[1]);
+        const auto content = slot == PanelSlot::Floating ? visibleChild(grid, 0, base + kGridVtable) : 0;
+        const auto backdrop = slot == PanelSlot::Mission
+            ? visibleChild(grid, 0, base + kBackdropVtable) : floatingBackdrop(base, content);
+        if (!backdrop) return MapPanelRect{};
         const auto bounds = widgetRect(canvas, backdrop, scale[0], scale[1]);
-        if (action && bounds != MapDescriptionBounds{})
+        if (action && bounds != MapPanelRect{})
             *action = readActionSeh(base, content, canvas, scale[0], scale[1]);
         return bounds;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -590,11 +604,12 @@ bool NativeMapCamReader::filterMenuExpanded() const {
     return stack.depth > 1 || (ptrOk(m_lastCam) && filterBackdropVisibleSeh(m_base, m_lastCam));
 }
 
-MapDescriptions NativeMapCamReader::descriptionBounds() const {
+MapPanels NativeMapCamReader::panelBounds() const {
     if (!m_verified || !ptrOk(m_lastCam)) return {};
-    MapDescriptions result{};
-    result.floating = readDescriptionSeh(m_base, m_lastCam, DescriptionSlot::Floating, &result.action);
-    result.mission = readDescriptionSeh(m_base, m_lastCam, DescriptionSlot::Mission);
+    MapPanels result{};
+    result.floating = readPanelSeh(m_base, m_lastCam, PanelSlot::Floating, &result.action);
+    result.mission = readPanelSeh(m_base, m_lastCam, PanelSlot::Mission);
+    result.categoryColumn = readPanelSeh(m_base, m_lastCam, PanelSlot::Categories);
     return result;
 }
 

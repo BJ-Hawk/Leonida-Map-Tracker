@@ -224,8 +224,8 @@ struct OverlayAppState {
     NativeMapSnapshot nativeMap;
     PauseMapMask mapMask;
     bool mapMaskChanged = false;
-    void updatePauseMask(float w, float h, bool expanded, MapDescriptions descriptions = {}) {
-        mapMask = PauseMapMask::layout(w, h, expanded, descriptions);
+    void updatePauseMask(float w, float h, bool expanded, const MapPanels& panels = {}) {
+        mapMask = PauseMapMask::layout(w, h, expanded, panels);
         mapMaskChanged = true;
     }
     int autoSyncDelayMs = 40;  // measured delay, never written over the player's own setting
@@ -302,7 +302,7 @@ struct OverlayAppState {
             if (ranked || previous || overflowPinIds.empty()) pauseSelection.collectOverflow(overflowPinIds);
         } else if (!overflowPinIds.empty()) overflowPinIds.clear();
     }
-    bool liveWorld = false;
+    bool liveWorld = false;  // capability only, also enables masks and the renderer setting in Overlay
     bool drawMissingPins = false;
     bool waitingPins = false;
     bool nativePauseMap() const { return liveWorld && cfg.nativeMapPins; }
@@ -404,24 +404,6 @@ struct OverlayAppState {
     int minimapPinsDrawn = 0;      // icons the last picture put on the minimap
     // The minimap shows about 300 m around the player: markers farther than this are not looked at
     static constexpr double kMinimapIconRange = 350.0;
-    // Transport (native or overlay) must not change the gameplay selection.
-    // Native Mod icons keep the configured nearest set when the full layer is hidden.
-    struct Radar {
-        int count, range;
-        double dx, dy;
-        float scale;
-    };
-    Radar radarSelection(MinimapRenderer mode) const {
-        if (mode == MinimapRenderer::Game)
-            return {cfg.minimapBlips, cfg.minimapBlipRange, 0., 0., 1.f};
-        if (mode == MinimapRenderer::GameWithIcons && !cfg.overlayEnabled)
-            return {cfg.minimapBlips, cfg.minimapBlipRange, cfg.offsetWx, cfg.offsetWy, cfg.minimapIconScale};
-        if (mode == MinimapRenderer::GameWithIcons || mode == MinimapRenderer::Overlay)
-            return {nativeMap.active || menuOpen || !cfg.overlayEnabled ? 0 : 40,
-                    int(kMinimapIconRange), cfg.offsetWx, cfg.offsetWy,
-                    cfg.minimapIconScale};
-        return {0, 0, 0., 0., 1.f};
-    }
     // Whether a marker to find is near enough for the minimap. Without one the mod's icons draw nothing, and
     // a player on the move need not have the overlay drawn again at every frame. Looked up four times a
     // second, a little farther than the icons go: what the player can cover meanwhile.

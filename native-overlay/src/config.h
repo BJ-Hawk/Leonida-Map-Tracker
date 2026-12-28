@@ -24,10 +24,8 @@ enum class MinimapSize { Normal, Large };
 // Who draws on the minimap: the game's blips (minimap_blips), the mod's own icons, or nobody
 enum class MinimapMode : int { Game, Mod, Off };
 
-// Only one renderer owns the gameplay minimap. A readable radar camera does
-// not tell us whether the HUD is visible. VISE can give the game our sprites
-// so its own HUD handles fading and composition with the clock.
-enum class MinimapRenderer { None, Overlay, Game, GameWithIcons };
+// VISE supplies artwork for Game blips. Mod icons always use the overlay.
+enum class MinimapRenderer { None, Overlay, Game };
 
 enum class KeyAction : int { Menu, Overlay, Collect, Teleport, Source, Route, Photo, Count };
 constexpr int kKeyActions = static_cast<int>(KeyAction::Count);
@@ -96,14 +94,10 @@ struct Config {
         // The pause map is independent of the selected HUD minimap mode.
         return supported && viseReady && viseIcons && searchCircleM == 0;
     }
-    MinimapRenderer minimapRenderer(bool viseReady, bool supported = false) const {
-        if (minimapMode == MinimapMode::Game)
-            return minimapBlips > 0 ? MinimapRenderer::Game : MinimapRenderer::None;
-        if (minimapMode != MinimapMode::Mod) return MinimapRenderer::None;
-        if (liveWorldPins(viseReady, supported)) return MinimapRenderer::GameWithIcons;
-        if (!overlayEnabled) return MinimapRenderer::None;
-        // Use the calibrated overlay when native icons are unavailable.
-        return MinimapRenderer::Overlay;
+    MinimapRenderer minimapRenderer() const {
+        if (minimapMode == MinimapMode::Game && minimapBlips > 0) return MinimapRenderer::Game;
+        if (minimapMode == MinimapMode::Mod && overlayEnabled) return MinimapRenderer::Overlay;
+        return MinimapRenderer::None;
     }
     // Part of the radar's 994 x 624 target the HUD frame shows, 0..1 (measured in game against the game's own blips)
     // (only its size is used while the player is read: the HUD keeps the arrow at minimapAnchor of the frame)

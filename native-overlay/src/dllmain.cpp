@@ -1361,30 +1361,6 @@ void scriptLoop() {
         // 6b. Usual blips
         // One handle per filtered marker. Run all native calls on script
         // ticks and finish in small batches rather than stalling a frame.
-        // Register the complete category catalogue as soon as the UI is
-        // available, including sessions that start with no markers enabled.
-        if (g_viseIcons.nativeVariants() && !g_bridge.categoryIcons.empty() && nowMs >= nextIconAttempt) {
-            if (!g_viseIcons.worldStyle() && !g_viseIcons.startCatalog(g_bridge.categoryIcons)) {
-                if (!nextIconAttempt)
-                    vh::log("World map: waiting for native category icons (%s)", g_viseIcons.lastError().c_str());
-                nextIconAttempt = nowMs + 250;
-            }
-            if (g_viseIcons.pendingArtwork()) {
-                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
-                const auto before = g_viseIcons.readyPictures();
-                for (int i = 0; i < 12 && g_viseIcons.pendingArtwork(); ++i) {
-                    if (!g_viseIcons.preparePicture()) {
-                        if (g_viseIcons.lastRegistration() == VISE_ERR_UNAVAILABLE) nextIconAttempt = nowMs + 100;
-                        else vh::log("World map: native icon registration failed (%d)", g_viseIcons.lastRegistration());
-                        break;
-                    }
-                    if (std::chrono::steady_clock::now() >= deadline) break;
-                }
-                if (g_viseIcons.readyPictures() > before &&
-                    (g_bridge.liveView.visible || !g_bridge.liveNearest.empty()))
-                    g_bridge.livePending.store(true);
-            }
-        }
         using Pool = lmap::WorldBlipPool;
         const bool canUpdate = hasBlips && tel.valid && !tel.screenFadedOut;
         // Leave slots free for the optional catalog from startup until its rings expire.
@@ -1413,8 +1389,38 @@ void scriptLoop() {
             g_blips.refresh(blipTargets, liveTargets ? 0 : SIZE_MAX);
         }
         bool pinsChanged = canPublish && liveTargets && g_blips.validateSome(Pool::batch);
-        if (canUpdate && g_blips.retryRemovals(Pool::batch)) pinsChanged = true;
-        if (canPublish && nextBlip < blipTargets.size()) {
+        if (canUpdate && g_blips.retryRemovals(Pool::batch)) {
+            pinsChanged = true;
+            // A retiring world handle may have blocked the same nearby ID.
+            if (!liveTargets) nextBlip = 0;
+        }
+        // A Game minimap alone uses ordinary named sprites from the nearest
+        // list. Only a Game pause map starts or resumes the variant catalogue.
+        const auto inUse = [](uint32_t own) { return g_blips.usesStyle(own); };
+        if (newTargets || pinsChanged) g_viseIcons.releaseUnused(liveTargets, inUse);
+        if (canPublish && liveTargets && !g_bridge.categoryIcons.empty() && nowMs >= nextIconAttempt) {
+            if (!g_viseIcons.worldStyle() && !g_viseIcons.startCatalog(g_bridge.categoryIcons)) {
+                if (!nextIconAttempt)
+                    vh::log("World map: waiting for native category icons (%s)", g_viseIcons.lastError().c_str());
+                nextIconAttempt = nowMs + 250;
+            }
+            if (g_viseIcons.pendingArtwork()) {
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
+                const auto before = g_viseIcons.readyPictures();
+                for (int i = 0; i < 12 && g_viseIcons.pendingArtwork(); ++i) {
+                    if (!g_viseIcons.preparePicture()) {
+                        if (g_viseIcons.lastRegistration() == VISE_ERR_UNAVAILABLE) nextIconAttempt = nowMs + 100;
+                        else vh::log("World map: native icon registration failed (%d)", g_viseIcons.lastRegistration());
+                        break;
+                    }
+                    if (std::chrono::steady_clock::now() >= deadline) break;
+                }
+                if (g_viseIcons.readyPictures() > before &&
+                    (g_bridge.liveView.visible || !g_bridge.liveNearest.empty()))
+                    g_bridge.livePending.store(true);
+            }
+        }
+        if (canPublish && (!liveTargets || g_viseIcons.worldStyle()) && nextBlip < blipTargets.size()) {
             while (nextBlip < blipTargets.size() && g_blips.occupied(blipTargets[nextBlip].markerId)) ++nextBlip;
             if (liveTargets && !newTargets && nextBlip < blipTargets.size())
                 pool = readBudget();
@@ -1442,7 +1448,6 @@ void scriptLoop() {
                                 static_cast<float>(target.live ? target.baseY + view.dy : target.wy), z, 0.0f};
                 uint32_t style = target.style != 0 ? target.style : defaultStyle;
                 // Under VISE, a style of the mod's own that draws its icon
-                const auto inUse = [](uint32_t own) { return g_blips.usesStyle(own); };
                 uint32_t ownStyle = 0;
                 if (target.icon) {
                     ownStyle = target.live ? g_viseIcons.worldStyle()

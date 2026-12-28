@@ -117,15 +117,21 @@ public:
     template <class InUse>
     uint32_t styleForLive(const std::string& name, const IconPixels& icon, float scale, InUse&& inUse) {
         if (!ready() || name.empty() || icon.rgba.empty() || m_refused.contains(name)) return 0;
+        // VISE deduplicates by (sprite name, picture). A second slot can
+        // be necessary if two designs that once shared a name meet on the
+        // minimap. Keep every previous assignment so none is charged twice.
         const auto home = m_homes.find(name);
-        const int old = home != m_homes.end() ? home->second : -1;
-        if (old >= 0 && m_slots[old].icon == name) {
-            Slot& slot = m_slots[old];
-            if (slot.requestedScale != scale) setStyle(slot, slotName(old), scale);
-            slot.used = ++m_clock;
-            return slot.style;
+        if (home != m_homes.end()) {
+            for (int i : home->second) {
+                Slot& slot = m_slots[i];
+                if (slot.icon != name) continue;
+                if (slot.requestedScale != scale) setStyle(slot, slotName(i), scale);
+                slot.used = ++m_clock;
+                return slot.style;
+            }
+            for (int i : home->second)
+                if (slotFree(i, inUse)) return put(i, name, icon, scale) == VISE_OK ? m_slots[i].style : 0;
         }
-        if (old >= 0 && slotFree(old, inUse)) return put(old, name, icon, scale) == VISE_OK ? m_slots[old].style : 0;
         return allocateStyle(name, icon, scale, inUse);
     }
 
@@ -133,27 +139,50 @@ public:
         return styleFor(name, icon, [](uint32_t) { return false; });
     }
 
-    // One held style supplies the ordinary game handle. Each category uses
-    // immutable pictures belonging to that style, including on the radar.
-    // The entire catalogue comes from the two datasets before any filters run.
+    // Release only after the last handle using a style has gone, including
+    // deferred removals. VISE retains picture records until the game exits.
+    template <class InUse>
+    void releaseUnused(bool gameMap, InUse&& inUse) {
+        for (auto& slot : m_slots) {
+            if (!slot.style || (gameMap && slot.style == m_worldStyle) || inUse(slot.style)) continue;
+            if (slot.style == m_worldStyle) {
+                for (const auto key : m_labels) m_api.text_clear(m_api.ctx, key);
+                m_labels.clear();
+                m_worldStyle = 0;
+            }
+            empty(slot);
+        }
+    }
+
+    // Always use the same base name. A minimap-only session can borrow all
+    // 40 slots, but variants are immutable and belong to their original slot.
     bool startCatalog(const IconCatalog& catalog) {
         if (m_worldStyle) return true;
-        if (!nativeVariants() || catalog.empty() || m_limited) return false;
+        if (!nativeVariants() || catalog.empty()) return false;
         const auto& first = catalog.front().second;
         if (!first || first->initial < 0 || first->initial >= IconFamily::sheets) return false;
         const int initial = first->initial;
         const auto& base = first->cells[initial];
         if (!base) return false;
-        const std::string owner = "leonida_world";
-        const auto style = styleForLive(owner, *base, 1.f, [](uint32_t) { return true; });
-        if (!style) return false;
-        const int home = m_homes.at(owner);
-        const auto& slot = m_slots[home];
-        if (!slot.revision) return false;
-        m_worldStyle = style;
-        m_worldName = slotName(home);
-        addCategoryArt(catalog, slot, initial);
-        planPicturePasses(initial);
+        if (m_slots.empty()) m_slots.emplace_back();
+        auto& slot = m_slots.front();
+        if (slot.style) {
+            m_lastError = "waiting for a minimap blip to retire";
+            return false;
+        }
+        if (put(0, kWorldOwner, *base, 1.f) != VISE_OK || !slot.revision) {
+            empty(slot);
+            return false;
+        }
+        m_worldStyle = slot.style;
+        m_worldName = slotName(0);
+        if (m_designs.empty()) {
+            addCategoryArt(catalog, slot, initial);
+            planPicturePasses(initial);
+        } else {
+            // Resume the same pass, even if the player left Game halfway through.
+            for (auto& design : m_designs) design.art->parentRevision = slot.revision;
+        }
         return true;
     }
 
@@ -182,7 +211,7 @@ public:
         return ready;
     }
     size_t pendingArtwork() const {
-        return nativeVariants() && !m_limited ? m_passes.size() * m_designs.size() - m_step : 0;
+        return m_worldStyle && nativeVariants() && !m_limited ? m_passes.size() * m_designs.size() - m_step : 0;
     }
     size_t readyPictures() const { return m_created; }
     bool limited() const { return m_limited; }
@@ -232,6 +261,7 @@ public:
     }
 
 private:
+    static constexpr const char* kWorldOwner = "leonida_world";
     struct Slot {
         std::string icon;  // what it draws now, "" for nothing
         uint32_t sprite = 0;
@@ -323,7 +353,9 @@ private:
 
     template <class InUse>
     uint32_t allocateStyle(const std::string& name, const IconPixels& icon, float scale, InUse& inUse) {
-        if (m_pictures >= kMaxPictures) {
+        // Leave one standard picture for Game even after a long minimap-only session.
+        const int reserve = nativeVariants() && !m_homes.contains(kWorldOwner) ? 1 : 0;
+        if (m_pictures >= kMaxPictures - reserve) {
             m_lastError = "all the pictures the mod may make are made";
             return 0;
         }
@@ -379,9 +411,11 @@ private:
         const vise_status_t styled = setStyle(s, name, scale);
         if (styled != VISE_OK || s.style == 0) return fail(s, icon, "map_style_add", styled);
 
-        const auto [home, isNew] = m_homes.try_emplace(icon, index);
-        if (isNew || home->second != index) ++m_pictures;
-        home->second = index;
+        auto& homes = m_homes[icon];
+        if (std::find(homes.begin(), homes.end(), index) == homes.end()) {
+            homes.push_back(index);
+            ++m_pictures;
+        }
         s.icon = icon;
         s.used = ++m_clock;
         return VISE_OK;
@@ -444,7 +478,7 @@ private:
     bool m_ok = false;
     bool m_off = false;
     std::vector<Slot> m_slots;                     // the names taken, by number
-    std::unordered_map<std::string, int> m_homes;  // icon -> the last name that drew it
+    std::unordered_map<std::string, std::vector<int>> m_homes;  // icon -> slots that have drawn it
     std::unordered_set<std::string> m_refused;
     uint64_t m_clock = 0;
     int m_pictures = 0;

@@ -59,6 +59,10 @@
     } \
 } while (0)
 
+// Nine visible categories on a 3840 x 2160 UI canvas, before the outer border.
+static constexpr lmap::MapPanelRect kCategoryColumn{38.f / 3840, 220.f / 2160, 186.f / 3840, 1244.f / 2160};
+static constexpr lmap::MapPanels kCompactMenu{{}, {}, {}, kCategoryColumn};
+
 // With LEONIDA_SHOTS=<folder>, what was drawn is saved there as PNG, to be looked at.
 static void saveShot(ID2D1DeviceContext* dc, ID2D1Bitmap1* from, const std::string& name) {
     const char* dir = std::getenv("LEONIDA_SHOTS");
@@ -368,7 +372,7 @@ int main(int argc, char** argv) {
         CHECK(fakevise::calls.size() == 2u * lmap::ViseMapIcons::kMaxNames && fakevise::calls[0].rfind("style- ", 0) == 0 &&
               fakevise::calls[1].rfind("sprite- ", 0) == 0 && icons.namesUsed() == 0);
 
-        // Mod icons -> Game blips: one sprite, a single outstanding style hold, native size restored.
+        // Resizing a live style retains a single sprite and releases the previous style.
         fakevise::calls.clear();
         fakevise::styleScales.clear();
         const auto liveStyle = [&](float scale) {
@@ -439,22 +443,6 @@ int main(int argc, char** argv) {
     {
         using lmap::MinimapMode;
         using lmap::MinimapRenderer;
-        lmap::Config c;
-        c.minimapMode = MinimapMode::Mod;
-        c.minimapBlips = 0;
-        CHECK(c.minimapRenderer(true, true) == MinimapRenderer::GameWithIcons);
-        CHECK(c.minimapRenderer(true) == MinimapRenderer::Overlay);  // VISE without the variant export
-        CHECK(c.minimapRenderer(false) == MinimapRenderer::Overlay);
-        c.viseIcons = false;
-        CHECK(c.minimapRenderer(true, true) == MinimapRenderer::Overlay);
-        c.viseIcons = true;
-        c.overlayEnabled = false;
-        CHECK(c.minimapRenderer(true) == MinimapRenderer::None && c.minimapRenderer(false) == MinimapRenderer::None);
-        CHECK(c.minimapRenderer(true, true) == MinimapRenderer::GameWithIcons);
-        CHECK(c.minimapRenderer(false, true) == MinimapRenderer::None);
-        c.searchCircleM = 30;
-        CHECK(c.minimapRenderer(true, true) == MinimapRenderer::None);
-        c.searchCircleM = 0;
         {
             const auto view = std::make_unique<lmap::OverlayAppState>();
             lmap::Marker m;
@@ -587,45 +575,25 @@ int main(int argc, char** argv) {
             std::filesystem::remove_all(temp);
         }
         std::puts("[PASS] Live collection, undo and game sync retain pins and update the nearest uncollected list");
-        c.minimapMode = MinimapMode::Game;
-        CHECK(c.minimapRenderer(true) == MinimapRenderer::None);
-        c.minimapBlips = 10;
-        CHECK(c.minimapRenderer(true) == MinimapRenderer::Game && c.minimapRenderer(false) == MinimapRenderer::Game);
-        c.overlayEnabled = true;
-        c.minimapMode = MinimapMode::Off;
-        CHECK(c.minimapRenderer(true) == MinimapRenderer::None && c.minimapRenderer(false) == MinimapRenderer::None);
         auto screen = std::make_unique<lmap::OverlayAppState>();
         auto& cfg = screen->cfg;
-        cfg.viseIcons = true;
-        cfg.minimapBlips = 5;
-        cfg.minimapBlipRange = 475;
-        cfg.offsetWx = 18.;
-        cfg.offsetWy = -7.;
-        const auto choice = [&] { return screen->radarSelection(cfg.minimapRenderer(true, true)); };
-        for (const bool overlay : {true, false}) {
-            cfg.overlayEnabled = overlay;
-            for (const bool pause : {true, false}) {
-                screen->nativeMap.active = pause;
-                cfg.minimapMode = MinimapMode::Game;
-                CHECK(cfg.liveWorldPins(true, true) && cfg.minimapRenderer(true, true) == MinimapRenderer::Game);
-                CHECK(choice().count == 5 && choice().range == 475 && choice().dx == 0 && choice().dy == 0);
-                cfg.minimapBlips = 0;
-                CHECK(choice().count == 0);
-                cfg.minimapMode = MinimapMode::Mod;
-                CHECK(choice().count == (pause || !overlay ? 0 : 40) && choice().range == (overlay ? 350 : 475));
-                CHECK(choice().dx == 18. && choice().dy == -7.);
-                cfg.minimapBlips = 5;
-                CHECK(choice().count == (overlay ? (pause ? 0 : 40) : 5));
-                CHECK(choice().range == (overlay ? 350 : 475) && choice().scale == cfg.minimapIconScale);
-                CHECK(choice().dx == 18. && choice().dy == -7.);
-                screen->menuOpen = true;
-                CHECK(choice().count == (overlay ? 0 : 5));
-                screen->menuOpen = false;
-                cfg.minimapMode = MinimapMode::Off;
-                CHECK(choice().count == 0 && cfg.liveWorldPins(true, true));
+        for (const bool nativeMap : {false, true}) {
+            cfg.nativeMapPins = nativeMap;
+            for (const bool overlay : {true, false}) {
+                cfg.overlayEnabled = overlay;
+                for (int count : {0, 5, 10, 20}) {
+                    cfg.minimapBlips = count;
+                    cfg.minimapMode = MinimapMode::Game;
+                    CHECK(cfg.minimapRenderer() == (count ? MinimapRenderer::Game : MinimapRenderer::None));
+                    cfg.minimapMode = MinimapMode::Mod;
+                    CHECK(cfg.minimapRenderer() == (overlay ? MinimapRenderer::Overlay : MinimapRenderer::None));
+                    cfg.minimapMode = MinimapMode::Off;
+                    CHECK(cfg.minimapRenderer() == MinimapRenderer::None);
+                    CHECK(cfg.minimapBlips == count && cfg.liveWorldPins(true, true));
+                }
             }
         }
-        std::puts("[PASS] Switching Game, Mod and Off while paused or playing preserves each mode's own selection");
+        std::puts("[PASS] Game blips use the saved count, Mod icons follow the overlay switch, Off uses neither");
         for (int theme = 0; theme < lmap::Config::kIconStyles; ++theme) {
             cfg.iconStyle = theme;
             for (int icons : {0, 1, 2, 3, 0}) {
@@ -3978,7 +3946,7 @@ int main(int argc, char** argv) {
             }
             ds.buildWorldGrid();
             view->setGamePins({{std::hash<std::string>{}(ds.markers[1].progressKey), pinX[1], 120.f}});
-            view->mapMask = lmap::PauseMapMask::layout(1920, 1080);
+            view->mapMask = lmap::PauseMapMask::layout(1920, 1080, false, kCompactMenu);
             auto target = makeTarget();
             d2dCtx->SetTarget(target.Get());
             std::vector<std::vector<uint8_t>> samples;
@@ -4063,47 +4031,73 @@ int main(int argc, char** argv) {
             CHECK(renderExtras() == 3 && view->visiblePins.size() == 3);
             view->overflowPinIds.clear();
             CHECK(view->nativeOnly() && renderExtras() == 0 && view->visiblePins.size() == 1);
+
+            // A nearby Game blip already supplies the icon. Overlay adds only the ring.
+            ds.markers.back().collectedCached = false;
+            view->pinnedMarker = {ds.source, 2};
+            CHECK(renderExtras() == 0);  // native pause map
             settings.nativeMapPins = false;
-            view->setGamePins({});
             CHECK(renderExtras() == 7 && view->visiblePins.size() == 3);
+            const auto beacon = readPixels(target.Get());
+            CHECK(beacon.size() == 160*160*4);
+            const auto atY = [&](int y) { return (y*160 + pinX[2])*4+3; };
+            CHECK(!beacon[atY(120)] && !beacon[atY(102)]);  // no second icon at either centre
+            CHECK(beacon[atY(74)]);  // ring around the raised game icon
+            view->animTime = 0.31;
+            CHECK(renderExtras() == 7);
+            const auto peak = readPixels(target.Get());
+            CHECK(peak.size() == beacon.size());
+            CHECK(!peak[atY(74)] && peak[atY(70)] && !peak[atY(120)]);
+            view->animTime = 0;
+            view->pinnedMarker = {};
+            CHECK(renderExtras() == 3);
+            // Once the game releases the blip, the overlay supplies the icon and the ring.
+            view->setGamePins({});
+            view->pinnedMarker = {ds.source, 2};
+            CHECK(renderExtras() == 7);
+            const auto own = readPixels(target.Get());
+            CHECK(own.size() == beacon.size() && own[atY(120)] && own[atY(92)] && !own[atY(74)]);
+            view->pinnedMarker = {};
+            CHECK(renderExtras() == 7 && view->visiblePins.size() == 3);
+            std::puts("[PASS] Pinned marker has one icon and a pulsing ring as Game blips appear and retire");
             for (const auto& hit : view->visiblePins) CHECK(std::abs(hit.sy - 120.f) < .01f);
             std::puts("[PASS] Overflow Hide and Overlay pixels, per-ID ownership, no unpublished hits or double draws");
             // The game lifts icons by 1.7% of the view height. Put the entire
             // icon within the left panel, clear of the gap below the header.
             settings.offsetWy = 24.;
             view->mapMaskChanged = false;
-            view->updatePauseMask(1920, 1080, false);
+            view->updatePauseMask(1920, 1080, false, kCompactMenu);
             CHECK(view->mapMaskChanged && view->mapMask.contains(pinX[0], 120) && !view->mapMask.contains(pinX[1], 120));
             CHECK(view->mapMask.contains(960, 50) && view->mapMask.contains(1800, 130) && view->mapMask.contains(1800, 920));
             // Opening and closing a category updates pixels and hits at a fixed camera.
             view->updatePauseMask(1920, 1080, true);
             CHECK(view->mapMask.contains(pinX[2], 120) && !view->mapMask.contains(960, 50));
             CHECK(renderExtras() == 0 && view->visiblePins.empty());
-            view->updatePauseMask(1920, 1080, false);
+            view->updatePauseMask(1920, 1080, false, kCompactMenu);
             CHECK(view->mapMask.contains(960, 50));
             CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
             // Hover and checklist independently cover the right and middle pins.
-            const lmap::MapDescriptionBounds hover{120.f / 1920, 110.f / 1080, 1, 1};
-            const lmap::MapDescriptionBounds mission{90.f / 1920, 110.f / 1080, 115.f / 1920, 1};
-            view->updatePauseMask(1920, 1080, false, {hover, {}});
+            const lmap::MapPanelRect hover{120.f / 1920, 110.f / 1080, 1, 1};
+            const lmap::MapPanelRect mission{90.f / 1920, 110.f / 1080, 115.f / 1920, 1};
+            view->updatePauseMask(1920, 1080, false, {hover, {}, {}, kCategoryColumn});
             CHECK(renderExtras() == 2 && view->visiblePins.size() == 1);
-            view->updatePauseMask(1920, 1080, false, {hover, mission});
+            view->updatePauseMask(1920, 1080, false, {hover, mission, {}, kCategoryColumn});
             CHECK(renderExtras() == 0 && view->visiblePins.empty());
-            view->updatePauseMask(1920, 1080, false, {{}, mission});
+            view->updatePauseMask(1920, 1080, false, {{}, mission, {}, kCategoryColumn});
             CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
             // The optional button below a stationary card has its own clip and hit area.
-            const lmap::MapDescriptionBounds cardAbove{120.f / 1920, 94.f / 1080, 1, 100.f / 1080};
-            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, hover});
+            const lmap::MapPanelRect cardAbove{120.f / 1920, 94.f / 1080, 1, 100.f / 1080};
+            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, hover, kCategoryColumn});
             CHECK(renderExtras() == 0 && view->visiblePins.empty());
-            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, {}});
+            view->updatePauseMask(1920, 1080, false, {cardAbove, mission, {}, kCategoryColumn});
             CHECK(renderExtras() == 4 && view->visiblePins.size() == 1);
-            view->updatePauseMask(1920, 1080, false);
+            view->updatePauseMask(1920, 1080, false, kCompactMenu);
             CHECK(renderExtras() == 6 && view->visiblePins.size() == 2);
             settings.nativeMapPins = true;
             view->setGamePins({{pinIdAt(1), pinX[1], 120.f}});
             view->overflowPinIds = {pinIdAt(0), pinIdAt(2)};
             CHECK(renderExtras() == 4 && view->visiblePins.size() == 2);
-            view->updatePauseMask(1920, 1080, false, {{120.f / 1920, 95.f / 1080, 1, 1}, {}});
+            view->updatePauseMask(1920, 1080, false, {{120.f / 1920, 95.f / 1080, 1, 1}, {}, {}, kCategoryColumn});
             CHECK(renderExtras() == 0 && view->visiblePins.size() == 1);
             view->updatePauseMask(1920, 1080, true);
             CHECK(renderExtras() == 0 && view->visiblePins.empty());
@@ -4116,7 +4110,7 @@ int main(int argc, char** argv) {
         // including a pin centred just outside the rail with part of it underneath.
         {
             using Mask = lmap::PauseMapMask;
-            const auto full = Mask::layout(3840.f, 2160.f);
+            const auto full = Mask::layout(3840.f, 2160.f, false, kCompactMenu);
             CHECK(full.contains(1279.f, 156.f) && full.contains(1905.f, 114.f));
             CHECK(full.contains(102.f, 744.f) && full.contains(123.f, 1005.f));
             CHECK(!full.contains(290.f, 738.f) && !full.contains(703.f, 228.f));
@@ -4124,7 +4118,7 @@ int main(int argc, char** argv) {
             CHECK(ultra.contains(37.f, 40.f) && ultra.contains(1690.f, 60.f) && !ultra.contains(1800.f, 60.f));
             CHECK(ultra.contains(1901.f, 111.f) && ultra.contains(1748.f, 764.f));
             CHECK(!ultra.contains(1900.f, 230.f));
-            CHECK(Mask::layout(3840.f / 1.75f, 2160.f / 1.75f).contains(143.f / 1.75f, 594.f / 1.75f));
+            CHECK(Mask::layout(3840.f / 1.75f, 2160.f / 1.75f, false, kCompactMenu).contains(143.f / 1.75f, 594.f / 1.75f));
             CHECK(!full.contains(37, 220) && full.contains(38, 220) && !full.contains(38, 219));
             CHECK(full.contains(186, 1244) && !full.contains(187, 1244) && !full.contains(186, 1245));
             const auto expanded = Mask::layout(3840.f, 2160.f, true);
@@ -4132,7 +4126,7 @@ int main(int argc, char** argv) {
             CHECK(!expanded.contains(1905, 114) && expanded.contains(3600, 260) && expanded.contains(3600, 1840));
             CHECK(!full.contains(2062, 1080) && !expanded.contains(2062, 1080));
             CHECK(!Mask::layout(0, 0, true).contains(30, 30));
-            const auto mask = Mask::layout(1920.f, 1080.f);
+            const auto mask = Mask::layout(1920.f, 1080.f, false, kCompactMenu);
             CHECK(!mask.contains(380, 780));
             auto cut = makeTarget();
             CHECK(cut != nullptr);
@@ -4158,6 +4152,29 @@ int main(int argc, char** argv) {
                 CHECK(open[4 * (160 * 2 + 53) + 3] == cleared && open[4 * (160 * 2 + 55) + 3] == 255);
                 CHECK(open[4 * (160 * 107) + 3] == cleared && open[4 * (160 * 2 + 125) + 3] == 255);
             }
+            // Read the lower edge of a 32:9 menu on the same small target.
+            // Only the backdrop height changes as the tenth category appears.
+            const auto renderColumn = [&](float bottom) {
+                lmap::MapPanels panels{};
+                panels.categoryColumn = {38.f / 7680, 220.f / 2160, 186.f / 7680, bottom / 2160};
+                const auto clip = Mask::layout(768.f, 216.f, false, panels);
+                d2dCtx->BeginDraw();
+                d2dCtx->Clear(D2D1::ColorF(1, 0, 0, 1));
+                clip.clearPanels(d2dCtx.Get(), 0);
+                if (FAILED(d2dCtx->EndDraw())) return false;
+                const auto pixels = readPixels(cut.Get());
+                if (pixels.size() != 160 * 160 * 4) return false;
+                for (int y : {120, 130, 137}) {
+                    for (int x : {10, 20}) {
+                        const bool covered = x == 10 && y < bottom / 10;
+                        if (clip.contains(float(x), float(y)) != covered ||
+                            pixels[4 * (160 * y + x) + 3] != (covered ? 0 : 255)) return false;
+                    }
+                }
+                return true;
+            };
+            CHECK(renderColumn(1244.f) && renderColumn(1356.f) && renderColumn(1244.f));
+            std::puts("[PASS] Adding and removing a tenth category clips pixels and hits at the same edge");
             d2dCtx->SetTarget(rt.Get());
             std::printf("[PASS] Pause map: header, filter panels, cash, hints, DPI, ultrawide and pixel clipping\n");
         }
@@ -5037,6 +5054,9 @@ int main(int argc, char** argv) {
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn > 15);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map");
+                    lookFrom(1.080f / 5.7f);  // the game's own farthest view: 5.7 km from top to bottom
+                    CHECK(st.districtNamesDrawn > 5);
+                    saveShot(d2dCtx.Get(), rt.Get(), "districts_map_farthest");
                     CHECK(st.startDistrictFocus(keys));
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn == 1);
@@ -5373,7 +5393,7 @@ int main(int argc, char** argv) {
         const auto menu = [&](unsigned depth, uint8_t visible, bool expanded) {
             put(base + 0x98F8054, depth);
             put(backdrop + 0x155, visible);
-            auto mask = lmap::PauseMapMask::layout(3840, 2160, reader.filterMenuExpanded());
+            auto mask = lmap::PauseMapMask::layout(3840, 2160, reader.filterMenuExpanded(), kCompactMenu);
             return mask.contains(865, 530) == expanded && mask.contains(1905, 114) != expanded &&
                    mask.contains(112, 730) && !mask.contains(1088, 530);
         };
@@ -5414,6 +5434,55 @@ int main(int argc, char** argv) {
         auto* missionGrid = addWidget(missionRow, 0, 0x63100A0);
         auto* missionBg = addWidget(missionGrid, 0, 0x61A0F90);
         put(missionGrid + 0x155, uint8_t{0});
+        // The narrow background is a separate widget from both the icon list
+        // and the full-height filter backdrop. Its edges can change at depth one.
+        auto* categories = addWidget(controls, 2, 0x6312440);
+        auto* categoryRow = addWidget(categories, 0, 0x6310470);
+        auto* categoryGrid = addWidget(categoryRow, 0, 0x63100A0);
+        auto* columns = addWidget(categoryGrid, 1, 0x63100A0);
+        auto* column = addWidget(columns, 0, 0x6310470);
+        auto* columnBg = addWidget(column, 0, 0x61A0F90);
+        put(base + 0x98F8054, 1u);
+        put(backdrop + 0x155, uint8_t{0});
+        put(columnBg + 0x118, 148.f);
+        put(columnBg + 0x11C, 1024.f);
+        put(columnBg + 0x120, 38.f);
+        put(columnBg + 0x124, 220.f);
+        const auto nine = reader.panelBounds();
+        CHECK(!reader.filterMenuExpanded() && nine == kCompactMenu);
+        const auto compact = lmap::PauseMapMask::layout(3840, 2160, false, nine);
+        CHECK(compact.contains(186, 1244) && !compact.contains(186, 1245));
+
+        // Simulate ten rows on a 32:9 canvas with a 5120 x 1440 output.
+        // The extra row is 112 UI pixels high at a canvas height of 2160.
+        put(controls + 0x118, 7680.f);
+        const auto nineWide = reader.panelBounds();
+        CHECK(!lmap::PauseMapMask::layout(5120, 1440, false, nineWide).contains(75, 868));
+        put(columnBg + 0x11C, 1136.f);
+        const auto ten = reader.panelBounds();
+        CHECK(ten != nineWide);
+        const auto ultra = lmap::PauseMapMask::layout(5120, 1440, false, ten);
+        CHECK(ultra.contains(75, 868) && ultra.contains(124, 904));
+        CHECK(!ultra.contains(75, 905) && !ultra.contains(125, 868));
+        // Same canvas, arbitrary size and placement, including nested scaling.
+        put(categoryRow + 0x108, 0.5f);
+        put(column + 0x10C, 0.75f);
+        put(columnBg + 0x120, 72.f);
+        put(columnBg + 0x11C, 800.f);
+        const auto scaled = lmap::PauseMapMask::layout(7680, 2160, false, reader.panelBounds());
+        CHECK(scaled.contains(72, 220) && scaled.contains(146, 820));
+        CHECK(!scaled.contains(71, 220) && !scaled.contains(147, 820) && !scaled.contains(72, 821));
+        put(columnBg + 0x11C, std::nanf(""));
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
+        put(columnBg + 0x11C, 1024.f);
+        put(columnBg + 0x70, columns);
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
+        put(columnBg + 0x70, column);
+        put(columnBg + 0x155, uint8_t{0});
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
+        put(controls + 0x118, 3840.f);
+        std::puts("[PASS] Compact category column follows visible widget bounds at 4K and 5120 x 1440");
+
         auto* container = addWidget(controls, 3, 0x6312440);
         auto* row = addWidget(container, 0, 0x6310470);
         auto* grid = addWidget(row, 0, 0x63100A0);
@@ -5440,17 +5509,17 @@ int main(int argc, char** argv) {
                 put(bg + 0x11C, h);
                 put(bg + 0x120, x);
                 put(bg + 0x124, y);
-                const auto mask = lmap::PauseMapMask::layout(2560, 1440, true, reader.descriptionBounds());
+                const auto mask = lmap::PauseMapMask::layout(2560, 1440, true, reader.panelBounds());
                 const auto hit = [&](float px, float py) { return mask.contains(px / 1.5f, py / 1.5f); };
                 CHECK(hit(x+1, y+1) && hit(x+w-1, y+h-1));
                 CHECK(!hit(x-1, y+1) && !hit(x+1, y-1) && !hit(x+w+1, y+1) && !hit(x+1, y+h+1));
             }
         }
         put(cardBg + 0x155, uint8_t{0});  // retained geometry after dismissal
-        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
         put(cardBg + 0x155, uint8_t{1});
         put(cardBg + 0x118, std::nanf(""));
-        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
         std::puts("[PASS] Floating descriptions follow 256 different rectangles and release hidden or invalid boxes");
 
         // Abismo Key, 4K. The checklist is scaled. The hover card includes
@@ -5469,7 +5538,7 @@ int main(int argc, char** argv) {
         put(label + 0x155, uint8_t{1});
         put(labelBg + 0x155, uint8_t{0});  // wrapper still visible
         const auto descriptions = [&] {
-            return lmap::PauseMapMask::layout(3840, 2160, false, reader.descriptionBounds());
+            return lmap::PauseMapMask::layout(3840, 2160, false, reader.panelBounds());
         };
         const auto both = descriptions();
         CHECK(both.contains(316, 214) && both.contains(1325, 878));
@@ -5509,7 +5578,7 @@ int main(int argc, char** argv) {
         put(missionRow + 0x108, std::nanf(""));
         CHECK(!descriptions().contains(600, 780) && descriptions().contains(2300, 760));
         put(controls + 0x155, uint8_t{0});
-        CHECK(reader.descriptionBounds() == lmap::MapDescriptions{});
+        CHECK(reader.panelBounds() == lmap::MapPanels{});
         std::puts("[PASS] Scaled mission checklist and hover title and body clip independently on a stationary map");
 
         put(vp + 0x1ABF4, uint8_t{0});  // one missed look
@@ -5578,7 +5647,7 @@ int main(int argc, char** argv) {
         st.visiblePins.push_back({pinned, 700.0f, 100.0f, false});
         input.onMouseMove(st, 97.0f, 300.0f);
         CHECK(st.hoveredMarker == other);
-        st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f);
+        st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f, false, kCompactMenu);
         st.mapMaskChanged = true;
         st.menuOpen = false;
         st.pinnedMarker = pinned;  // the queued key must not fall through to this card
@@ -6234,6 +6303,12 @@ int main(int argc, char** argv) {
             }
         }
         CHECK(settings() == atFirst);
+        for (const std::string lang : {"en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "fr"}) {  // the version beside each title
+            st.texts.load(assetsDir / "data" / "lang", lang);
+            draw();
+            saveShot(d2dCtx.Get(), rt.Get(), "reglages-version-" + lang);
+        }
+        st.texts.load(assetsDir / "data" / "lang", st.cfg.uiLanguage);
         st.settingsOpen.fill(true);
         draw();
         CHECK(settings() == 38);  // none lost (the Route key: 32, the controller menu: 33, the search circle: 34, the districts: 35, the copies: 36, the resync: 37, the surveys and their key: 39; one less without the source key, in Chinese only)
@@ -6741,19 +6816,28 @@ int main(int argc, char** argv) {
         radar.playerWy = tel.wy;
         auto drawn = [&] { ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f); return st.minimapPinsDrawn; };
         st.cfg.minimapMode = lmap::MinimapMode::Mod;
-        CHECK(drawn() > 0);
-        st.viseFound = true;
-        CHECK(drawn() > 0);  // the old GameUI table alone keeps the original Mod icon renderer
-        st.liveWorld = true;
-        CHECK(drawn() == 0);  // the HUD owns Mod icons even while the old radar camera is still readable
-        st.liveWorld = false;
-        st.viseFound = false;
-        CHECK(drawn() > 0);
-        st.cfg.minimapMode = lmap::MinimapMode::Game;
-        CHECK(drawn() == 0);
-        st.cfg.minimapMode = lmap::MinimapMode::Off;
-        CHECK(drawn() == 0);
-        st.cfg.minimapMode = lmap::MinimapMode::Mod;
+        const int modCount = drawn();
+        CHECK(modCount > 0);
+        const auto oldBlips = st.cfg.minimapBlips;
+        const auto oldRenderer = st.cfg.nativeMapPins;
+        st.viseFound = st.liveWorld = true;
+        st.cfg.minimapBlips = 5;
+        for (bool gameMap : {false, true}) {
+            st.cfg.nativeMapPins = gameMap;
+            st.cfg.minimapMode = lmap::MinimapMode::Game;
+            CHECK(drawn() == 0);
+            st.cfg.minimapMode = lmap::MinimapMode::Off;
+            CHECK(drawn() == 0);
+            // The game can keep a previously visible blip until its next script tick.
+            st.setGamePins({{std::hash<std::string>{}(at->progressKey), float(at->wx), float(at->wy)}});
+            st.cfg.minimapMode = lmap::MinimapMode::Mod;
+            CHECK(drawn() == modCount - 1);
+            st.setGamePins({});
+            CHECK(drawn() == modCount);
+        }
+        st.cfg.nativeMapPins = oldRenderer;
+        st.cfg.minimapBlips = oldBlips;
+        std::puts("[PASS] Mod minimap draws once per visible marker across both pause renderers and native retirement");
         st.cfg.overlayEnabled = false;
         CHECK(drawn() == 0);  // key O hides them too
         st.cfg.overlayEnabled = true;
@@ -6783,6 +6867,7 @@ int main(int argc, char** argv) {
         radar.hasPlayer = true;
         radar.active = false;
         CHECK(drawn() == 0);  // no camera read: nothing rather than something wrong
+        st.viseFound = st.liveWorld = false;
         st.cfg.minimapMode = lmap::MinimapMode::Game;
         st.cfg.source = oldSource;
         tel = oldTel;

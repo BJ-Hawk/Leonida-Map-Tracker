@@ -162,7 +162,8 @@ struct SharedBridge {
 
     // Minimap blips: the overlay thread publishes the nearest uncollected
     // markers, the script thread keeps one game blip on each.
-    // Both live pools use VISE artwork and only allocate selected targets.
+    // Legacy uses individual minimap sprites. Only Game mode uses the
+    // world catalogue, retaining its nearest pins in Radar when O hides the map.
     // While paused the overlay can change a slot's display, never its owner.
     enum class PinPool { Legacy, Radar, World };
     std::atomic<PinPool> appliedPool{PinPool::Legacy};
@@ -221,7 +222,7 @@ struct SharedBridge {
     std::unordered_set<uint64_t> liveNearest;   // independent of the pause overlay
     std::unordered_set<uint64_t> liveFiltered;  // map membership while the script sleeps
     std::vector<PausePin> filterPins;  // selected positions and text, only rebuilt on a filter change
-    IconCatalog categoryIcons;  // complete category table, published once before any filtered targets
+    IconCatalog categoryIcons;  // loaded once on the first selection of the Game pause map
     size_t mapGenieDesigns = 0;
     std::atomic<bool> liveSupported{false};
     std::atomic<bool> livePending{false};

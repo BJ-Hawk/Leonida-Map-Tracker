@@ -156,8 +156,7 @@ int main(int argc, char** argv) {
 
     overlay.stop();
 
-    // With VISE's variant API, Mod icons must be game-owned even with Game blips disabled.
-    // The HUD can then hide all of them without leaving a second layer behind.
+    // The Game pause map keeps its world targets while Mod icons use the minimap overlay.
     g_device = false;
     fs::copy(assets / "icons", base / "icons", fs::copy_options::recursive);
     if (argc > 2) {
@@ -215,9 +214,10 @@ int main(int argc, char** argv) {
     {
         std::lock_guard lock(modBridge.liveMapMtx);
         CHECK(modBridge.mapGenieDesigns == 93 && modBridge.categoryIcons.size() == 96);
-        CHECK(!modBridge.liveView.visible && modBridge.liveView.dx == 1.17 && modBridge.liveView.dy == 6.16);
+        CHECK(!modBridge.liveView.visible && modBridge.liveNearest.empty());
+        CHECK(modBridge.liveView.dx == 0. && modBridge.liveView.dy == 0.);
         CHECK(!modBridge.liveView.showCollected && modBridge.liveView.fade == 0);
-        CHECK(modBridge.liveView.scale == 0.73f);
+        CHECK(modBridge.liveView.scale == 1.f);
         CHECK(std::set<uint64_t>(modBridge.liveCollected.begin(), modBridge.liveCollected.end()) == expectedProgress);
     }
     std::set<std::string> sprites;
@@ -230,7 +230,7 @@ int main(int argc, char** argv) {
         } else {
             CHECK(checked == 0);  // uncollected first when the game is low on slots
         }
-        if (t.icon) CHECK(t.live && t.wx == t.baseX + 1.17 && t.wy == t.baseY + 6.16);
+        if (t.icon) CHECK(t.live && t.wx == t.baseX && t.wy == t.baseY);
         if (std::hypot(t.wx - tel.wx, t.wy - tel.wy) > 350.) ++distant;
         ids.insert(t.markerId);
         if (t.icon && !t.iconName.empty()) sprites.insert(t.iconName);
@@ -246,13 +246,13 @@ int main(int argc, char** argv) {
                 blips.size() - checked, checked, expectedProgress.size());
     std::printf("World targets: %zu distinct, %zu beyond 350 m, %zu sprite names, %zu without artwork\n",
                 ids.size(), distant, sprites.size(), missing);
-    CHECK(!modBridge.minimapIcons.load());
+    CHECK(modBridge.minimapIcons.load());
     CHECK(std::any_of(blips.begin(), blips.end(), [](const auto& t) {
         return t.icon && !t.icon->rgba.empty() &&
                (t.iconName.rfind("leonida_game_", 0) == 0 || t.iconName.rfind("leonida_cell_", 0) == 0);
     }));
     modOverlay.stop();
-    if (failures == 0) std::printf("[PASS] VISE Mod icons use game targets with selected artwork and scale, no overlay pins\n");
+    if (failures == 0) std::puts("[PASS] Game pause map keeps its world targets with Mod minimap icons and zero native HUD blips");
 
     // Pick an area with enough pins to distinguish the two count settings.
     // Prefer a collected origin so the nearest result must exclude that pin.
@@ -267,46 +267,59 @@ int main(int argc, char** argv) {
         for (const auto& origin : blips) {
             if (density > 40) break;
             if (expectedProgress.contains(origin.markerId) != atCollected) continue;
-            size_t gameCount = 0, modCount = 0;
+            size_t gameCount = 0;
             for (const auto& pin : blips) {
                 if (expectedProgress.contains(pin.markerId)) continue;
                 const double dx = pin.baseX - origin.baseX, dy = pin.baseY - origin.baseY;
                 if (dx * dx + dy * dy <= 300. * 300.) ++gameCount;
-                if ((dx + 1.17) * (dx + 1.17) + (dy + 6.16) * (dy + 6.16) <= 350. * 350.) ++modCount;
             }
-            if (gameCount > 10 && modCount > density) {
+            if (gameCount > 10 && gameCount > density) {
                 cluster = &origin;
-                density = modCount;
+                density = gameCount;
             }
         }
     }
     CHECK(cluster && east);
-    // Rank by the original world coordinates and progress key, independently
-    // of the overlay selector. Only Mod uses the calibration offsets.
-    const auto expectedNear = [&](double x, double y, bool mod, double range, size_t count) {
+    // Native blips use the original coordinates, independent of overlay calibration.
+    const auto expectedNear = [&](double x, double y, size_t count) {
+        std::set<uint64_t> expected;
+        if (!count) return expected;
         std::vector<std::pair<double, std::string>> ranked;
-        x -= mod ? 1.17 : 0.;
-        y -= mod ? 6.16 : 0.;
         for (const auto& pin : blips) {
             if (expectedProgress.contains(pin.markerId)) continue;
             const double distance = std::hypot(pin.baseX - x, pin.baseY - y);
-            if (distance <= range) ranked.emplace_back(distance, progressKeys.at(pin.markerId));
+            if (distance <= 300.) ranked.emplace_back(distance, progressKeys.at(pin.markerId));
         }
         std::sort(ranked.begin(), ranked.end());
-        std::set<uint64_t> expected;
         for (size_t i = 0; i < std::min(count, ranked.size()); ++i)
             expected.insert(std::hash<std::string>{}(ranked[i].second));
         return expected;
     };
-    const auto checkRadar = [&](bool showMap, const char* mode, int nearest, size_t expectedCount, bool boundary,
+    const auto checkNoCatalog = [&](const lmap::SharedBridge& state) {
+        CHECK(state.categoryIcons.empty() && state.mapGenieDesigns == 0);
+        CHECK(state.liveNearest.empty() && !state.livePending.load());
+    };
+    const auto checkIndividualIcons = [&](const std::vector<Target>& targets) {
+        std::unordered_map<std::string, const lmap::IconPixels*> pictures;
+        std::set<uint64_t> markers;
+        for (const auto& t : targets) {
+            CHECK(!t.live && !t.family && t.icon && !t.icon->rgba.empty() && !t.iconName.empty());
+            CHECK(markers.insert(t.markerId).second);
+            const auto picture = pictures.emplace(t.iconName, t.icon.get()).first;
+            CHECK(picture->second == t.icon.get());  // one cut per distinct atlas cell
+        }
+    };
+    const auto checkRadar = [&](bool showMap, const char* mode, int nearest, bool boundary,
                                 bool overlay = false) {
-        const bool mod = std::string(mode) == "mod";
-        const double range = mod && showMap ? 350. : 300.;
+        const bool modIcons = std::string(mode) == "mod" && showMap;
+        const size_t expectedCount = std::string(mode) == "game" ? nearest : 0;
         writeSettings(showMap, mode, nearest, overlay);  // omitting the key must select Overlay
         auto radar = std::make_unique<lmap::SharedBridge>();
         radar->liveTracker = &testTracker;
         radar->liveSupported = true;
         radar->viseIcons = true;
+        // A disabled minimap may publish nothing. Require a completed mode selection.
+        radar->minimapIcons = !modIcons;
         auto player = tel;
         player.wx = cluster->baseX;
         player.wy = cluster->baseY;
@@ -320,11 +333,24 @@ int main(int argc, char** argv) {
         pumpFor(5.0, [&] {
             ++player.tickCount;
             radar->updateTelemetry(player);
-            return radar->takeMinimapTargets(version, retained, &published) && published != PinPool::Legacy;
+            if (overlay && !expectedCount) return radar->minimapIcons.load() == modIcons;
+            return radar->takeMinimapTargets(version, retained, &published);
         });
-        if (overlay || !showMap) {
+        CHECK(radar->minimapIcons.load() == modIcons);
+        if (overlay) {
+            if (expectedCount) CHECK(version != 0);
+            CHECK(published == PinPool::Legacy);
+            checkIndividualIcons(retained);
+            if (expectedCount == 20) {
+                std::set<std::string> designs;
+                for (const auto& t : retained) designs.insert(t.iconName);
+                CHECK(!designs.empty() && designs.size() <= 20);
+                std::printf("Overlay pause map: %zu Game minimap blips, %zu distinct icons, no world catalog\n",
+                            retained.size(), designs.size());
+            }
+        } else if (!showMap) {
             CHECK(published == PinPool::Radar);
-            const auto want = expectedNear(player.wx, player.wy, mod, range, expectedCount);
+            const auto want = expectedNear(player.wx, player.wy, expectedCount);
             std::set<uint64_t> actual;
             for (const auto& pin : retained) {
                 CHECK(pin.live && pin.icon && pin.family);
@@ -337,10 +363,15 @@ int main(int argc, char** argv) {
             // An enabled Game map is independent of the HUD icon count.
             CHECK(published == PinPool::World && retained.size() == expectedIds.size());
         }
-        CHECK(!radar->minimapIcons.load());
         const auto verifySelection = [&] {
-            const auto expected = expectedNear(player.wx, player.wy, mod, range, expectedCount);
+            const auto expected = expectedNear(player.wx, player.wy, expectedCount);
             const auto matches = [&] {
+                if (overlay) {
+                    radar->takeMinimapTargets(version, retained, &published);
+                    std::set<uint64_t> actual;
+                    for (const auto& t : retained) actual.insert(t.markerId);
+                    return published == PinPool::Legacy && retained.size() == expected.size() && actual == expected;
+                }
                 std::lock_guard lock(radar->liveMapMtx);
                 return std::set<uint64_t>(radar->liveNearest.begin(), radar->liveNearest.end()) == expected;
             };
@@ -350,33 +381,29 @@ int main(int argc, char** argv) {
                 return matches();
             });
             CHECK(matches());
+            if (overlay) checkIndividualIcons(retained);
             std::lock_guard lock(radar->liveMapMtx);
             CHECK(!radar->liveView.visible);  // the pause map is closed
-            if (expectedCount) {
-                CHECK(radar->liveView.dx == (mod ? 1.17 : 0.));
-                CHECK(radar->liveView.dy == (mod ? 6.16 : 0.));
-                CHECK(radar->liveView.scale == (mod ? 0.73f : 1.f));
-            }
+            CHECK(radar->liveView.dx == 0. && radar->liveView.dy == 0.);
+            CHECK(radar->liveView.scale == 1.f);
             return expected;
         };
-        const auto initial = verifySelection();
-        CHECK(initial.size() == (mod && showMap ? std::min(expectedCount, density) : expectedCount));
-        if (mod && !showMap && nearest > 0) {
-            // The game stops sending player ticks in pause. The hidden overlay
-            // must still leave the configured nearest uncollected pins alive.
+        CHECK(verifySelection().size() == expectedCount);
+        if (!showMap && std::string(mode) == "mod" && nearest > 0) {
+            // Stopping player ticks in pause must not revive the saved Game blip count.
             pumpFor(0.55);
             std::lock_guard lock(radar->liveMapMtx);
-            CHECK(std::set<uint64_t>(radar->liveNearest.begin(), radar->liveNearest.end()) == initial);
+            CHECK(radar->liveNearest.empty() && !radar->minimapIcons.load());
         }
         if (boundary) {
             // Half a metre inside and outside the easternmost uncollected
             // marker catches using the other mode's range or calibration.
-            player.wx = east->baseX + (mod ? 1.17 : 0.) + range - .5;
-            player.wy = east->baseY + (mod ? 6.16 : 0.);
+            player.wx = east->baseX + 300. - .5;
+            player.wy = east->baseY;
             CHECK(verifySelection().contains(east->markerId));
             player.wx += 1.;
             CHECK(verifySelection().empty());
-            if (overlay || !showMap) {
+            if (!overlay && !showMap) {
                 pumpFor(2.0, [&] {
                     ++player.tickCount;
                     radar->updateTelemetry(player);
@@ -386,25 +413,34 @@ int main(int argc, char** argv) {
             }
         }
         test->stop();
+        if (overlay) {
+            checkNoCatalog(*radar);
+            if (!expectedCount) {
+                radar->takeMinimapTargets(version, retained, &published);
+                CHECK(published == PinPool::Legacy && retained.empty());
+            }
+        }
     };
     if (cluster && east) {
         for (const bool showMap : {false, true}) {
-            checkRadar(showMap, "game", 5, 5, false);
-            checkRadar(showMap, "game", 10, 10, !showMap);
-            checkRadar(showMap, "game", 0, 0, false);
-            checkRadar(showMap, "mod", 0, showMap ? 40 : 0, showMap);
-            checkRadar(showMap, "mod", 5, showMap ? 40 : 5, !showMap);
-            checkRadar(showMap, "mod", 10, showMap ? 40 : 10, false);
-            checkRadar(showMap, "off", 10, 0, false);
+            checkRadar(showMap, "game", 5, false);
+            checkRadar(showMap, "game", 10, true);
+            checkRadar(showMap, "game", 0, false);
+            checkRadar(showMap, "mod", 0, false);
+            checkRadar(showMap, "mod", 5, false);
+            checkRadar(showMap, "mod", 10, false);
+            checkRadar(showMap, "off", 10, false);
         }
-        checkRadar(true, "game", 5, 5, true, true);
-        checkRadar(true, "game", 0, 0, false, true);
-        checkRadar(true, "mod", 5, 40, true, true);
-        checkRadar(false, "mod", 5, 5, false, true);
-        checkRadar(true, "off", 10, 0, false, true);
-        if (!failures) std::puts("[PASS] Overlay and hidden Game maps send only nearby minimap targets. Empty range and Off send zero");
+        checkRadar(true, "game", 5, true, true);
+        checkRadar(true, "game", 20, false, true);
+        checkRadar(false, "game", 10, true, true);
+        checkRadar(true, "game", 0, false, true);
+        checkRadar(true, "mod", 5, false, true);
+        checkRadar(false, "mod", 5, false, true);
+        checkRadar(true, "off", 10, false, true);
+        if (!failures) std::puts("[PASS] Overlay keeps the world catalog empty and requests individual icons only for nearby Game blips");
     }
-    if (failures == 0) std::puts("[PASS] Hidden overlay retains configured nearest Mod icons through pause, normal Mod, Game and Off selections preserved");
+    if (failures == 0) std::puts("[PASS] Mod minimap follows the overlay switch independently of the pause renderer and saved blip count");
     // Start with an older Merged setting. In English 1.47 migrates it to
     // MapGenie. Chinese keeps all three source choices.
     const auto checkSource = [&](const char* language, const char* setting, lmap::MapSource source,
@@ -447,17 +483,23 @@ int main(int argc, char** argv) {
             pumpFor(5., [&] {
                 ++player.tickCount;
                 queue->updateTelemetry(player);
-                return queue->takeMinimapTargets(version, targets, &list) && list != PinPool::Legacy;
+                return queue->takeMinimapTargets(version, targets, &list);
             });
             testWindow->stop();
-            CHECK(queue->mapGenieDesigns == 93 && queue->categoryIcons.size() == 96);
+            CHECK(version != 0);
+            if (game) {
+                CHECK(queue->mapGenieDesigns == 93 && queue->categoryIcons.size() == 96);
+            } else {
+                checkNoCatalog(*queue);
+                checkIndividualIcons(targets);
+            }
             CHECK(testWindow->config().source == source);
-            CHECK(list == (game ? PinPool::World : PinPool::Radar));
+            CHECK(list == (game ? PinPool::World : PinPool::Legacy));
             const auto& wanted = game ? full : nearest;
             CHECK(targets.size() == wanted.size());
             std::set<std::string> icons;
             for (size_t i = 0; i < std::min(targets.size(), wanted.size()); ++i) {
-                CHECK(targets[i].live);
+                CHECK(targets[i].live == game);
                 icons.insert(targets[i].iconName);
                 CHECK(targets[i].markerId == std::hash<std::string>{}(wanted[i].progressKey));
             }

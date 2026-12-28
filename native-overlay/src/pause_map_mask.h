@@ -10,10 +10,13 @@ namespace lmap {
 struct PauseMapMask {
     std::array<D2D1_RECT_F, 10> panels{};
 
-    static PauseMapMask layout(float w, float h, bool expanded = false, MapDescriptions descriptions = {}) {
+    static PauseMapMask layout(float w, float h, bool expanded = false, const MapPanels& ui = {}) {
         PauseMapMask result;
         if (!(w > 0 && h > 0)) return result;
         const float u = h / 1080.0f;
+        const auto rect = [w, h](MapPanelRect box) -> D2D1_RECT_F {
+            return {box.left * w, box.top * h, box.right * w, box.bottom * h};
+        };
         // Game UI uses a 1080-high reference layout, independent of Leonida's scale.
         if (expanded) {
             // The full-height submenu replaces the tabs and clock.
@@ -22,7 +25,13 @@ struct PauseMapMask {
             const float bar = std::min(w, 1932.0f * u);
             result.panels[0] = {(w - bar) / 2, 0, (w + bar) / 2, 93 * u};
             result.panels[1] = {0, 0, 140 * u, 93 * u};
-            result.panels[2] = {19 * u, 110 * u, 93.5f * u, 622.5f * u};
+            if (ui.categoryColumn != MapPanelRect{}) {
+                auto column = rect(ui.categoryColumn);
+                // Include the outside border (one pixel at 4K).
+                column.right += 0.5f * u;
+                column.bottom += 0.5f * u;
+                result.panels[2] = column;
+            }
         }
         // Cash totals and the right-aligned rows of action hints. Keep the
         // short rows narrow so map pins to their left remain reachable.
@@ -30,12 +39,9 @@ struct PauseMapMask {
         result.panels[4] = {w - 207 * u, 803 * u, w - 32 * u, 906 * u};
         result.panels[5] = {w - 350 * u, 906 * u, w - 32 * u, 1012 * u};
         result.panels[6] = {w - 160 * u, 1012 * u, w - 32 * u, 1058 * u};
-        const auto rect = [w, h](MapDescriptionBounds box) -> D2D1_RECT_F {
-            return {box.left * w, box.top * h, box.right * w, box.bottom * h};
-        };
-        result.panels[7] = rect(descriptions.floating);
-        result.panels[8] = rect(descriptions.mission);
-        result.panels[9] = rect(descriptions.action);
+        result.panels[7] = rect(ui.floating);
+        result.panels[8] = rect(ui.mission);
+        result.panels[9] = rect(ui.action);
         return result;
     }
 

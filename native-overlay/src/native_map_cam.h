@@ -223,15 +223,15 @@ private:
 };
 
 // Edges relative to the game's UI canvas. An empty box masks nothing.
-struct MapDescriptionBounds {
+struct MapPanelRect {
     float left = 0, top = 0, right = 0, bottom = 0;
-    bool operator==(const MapDescriptionBounds&) const = default;
+    bool operator==(const MapPanelRect&) const = default;
 };
 
-// The mission checklist can stay visible while the hovered marker changes.
-struct MapDescriptions {
-    MapDescriptionBounds floating{}, mission{}, action{};
-    bool operator==(const MapDescriptions&) const = default;
+// These panels can move or disappear independently, even on a stationary map.
+struct MapPanels {
+    MapPanelRect floating{}, mission{}, action{}, categoryColumn{};
+    bool operator==(const MapPanels&) const = default;
 };
 
 class NativeMapCamReader {
@@ -244,7 +244,7 @@ public:
 
     // The game's current UI is independent of camera sync delay.
     bool filterMenuExpanded() const;
-    MapDescriptions descriptionBounds() const;
+    MapPanels panelBounds() const;
 
     double gameFrameSec() const { return m_syncBuf.estGameFrameSec(); }
     int gameFrameSamples() const { return m_syncBuf.frameSamples(); }

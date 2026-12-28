@@ -2,6 +2,7 @@
 #include "pad_menu.h"
 #include "map_pad.h"
 #include "setup_guide.h"
+#include "update_check.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -227,9 +228,7 @@ void UiRenderer::renderMinimapIcons(ID2D1DeviceContext* dc, OverlayAppState& st,
                                     const PlayerTelemetry& tel) {
     st.minimapPinsDrawn = 0;
     const MinimapSnapshot& radar = st.minimapSnap;
-    const auto renderer = st.cfg.minimapRenderer(st.viseFound, st.liveWorld);
-    const bool probeRadar = renderer == MinimapRenderer::GameWithIcons && st.cfg.overlayEnabled && st.cfg.cursorProbe > 0;
-    if ((renderer != MinimapRenderer::Overlay && !probeRadar) || st.nativeMap.active || st.menuOpen ||
+    if (st.cfg.minimapRenderer() != MinimapRenderer::Overlay || st.nativeMap.active || st.menuOpen ||
         !tel.valid || tel.screenFadedOut || tel.idleCam || st.gamePaused || !radar.active) {
         return;
     }
@@ -244,8 +243,6 @@ void UiRenderer::renderMinimapIcons(ID2D1DeviceContext* dc, OverlayAppState& st,
     // Markers are stored without the calibration offsets; the minimap shows about 300 m around the player
     st.data.nearestUncollected(st.cfg.source, tel.wx - st.cfg.offsetWx, tel.wy - st.cfg.offsetWy, OverlayAppState::kMinimapIconRange, 40, m_minimapNear);
     if (m_minimapNear.empty()) return;
-    // Only the research build's alignment probes compare both sets of icons.
-    if (probeRadar && st.cfg.cursorProbe < 3) m_minimapNear.clear();
     const double wz = radar.projZ(tel.wz);
     // From the radar's target to the frame: the HUD shows only part of the target, around the player's arrow
     const float viewX0 = st.cfg.minimapViewX0, viewY0 = st.cfg.minimapViewY0;
@@ -266,6 +263,9 @@ void UiRenderer::renderMinimapIcons(ID2D1DeviceContext* dc, OverlayAppState& st,
     dc->PushAxisAlignedClip(frame, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // Farthest first: the nearest ones end up on top
     for (auto it = m_minimapNear.rbegin(); it != m_minimapNear.rend(); ++it) {
+        // The game may still be retiring the previous mode's blips on its next script tick.
+        if (st.cfg.cursorProbe < 3 && !st.gamePinIds.empty() &&
+            st.gamePinIds.contains(std::hash<std::string>{}(it->progressKey))) continue;
         float nx = 0.0f, ny = 0.0f;
         if (!toFrame(it->wx + st.cfg.offsetWx + radar.shiftWx, it->wy + st.cfg.offsetWy + radar.shiftWy, nx, ny)) continue;
         if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) continue;
@@ -345,8 +345,10 @@ static bool drawDistrictsAtZoom(const OverlayAppState& st) {
     const auto& cam = st.nativeMap;
     if (!cam.projectWorldToDip(cam.camCenterX, cam.camCenterY, st.viewW, st.viewH, ax, ay) ||
         !cam.projectWorldToDip(cam.camCenterX + 1000.0, cam.camCenterY, st.viewW, st.viewH, bx, by)) return false;
-    constexpr float kFarPxPerKm = 160.0f;
-    return std::hypot(bx - ax, by - ay) * st.cfg.uiScale <= kFarPxPerKm;
+    // Judged by how much of the map is in sight, not in pixels: the game's farthest view shows about 5.7 km from top
+    // to bottom whatever the screen, which a limit in pixels put out of reach on most of them
+    constexpr float kFarKm = 4.0f;
+    return st.viewH >= std::hypot(bx - ax, by - ay) * kFarKm;
 }
 
 void UiRenderer::renderDistrictNames(ID2D1DeviceContext* dc, OverlayAppState& st) {
@@ -582,13 +584,17 @@ void UiRenderer::renderNativeMapPins(ID2D1DeviceContext* dc, OverlayAppState& st
             st.markerWorldPos(*m, wx, wy);
             float sx = 0, sy = 0;
             if (st.projectPausePin(wx, wy, sx, sy)) {
+                const bool gameIcon = st.underGameBlip(*m);
+                // Overlay normally projects to the ground. A published Game blip is already raised.
+                if (gameIcon && !st.nativePauseMap()) sy -= st.viewH * MapPinView::anchorLift;
                 bool onScreen = (sx >= 16.0f && sx <= st.viewW - 16.0f && sy >= 16.0f && sy <= st.viewH - 16.0f);
                 float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(st.animTime * 5.0));
                 if (onScreen) {
-                    if (st.underGameBlip(*m)) return;  // don't paint an extra icon over the game's menu
+                    if (st.nativePauseMap() && gameIcon) return;
                     m_brush->SetColor(raw(0xFF4DA6, 0.25f + 0.35f * pulse));
                     dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx, sy), baseR + 10.0f + pulse * 8.0f, baseR + 10.0f + pulse * 8.0f),
                                     m_brush.Get(), 2.2f);
+                    if (gameIcon) return;  // the pulsing ring surrounds the existing icon
                     const Category* cat = st.data.getCategory(st.pinnedMarker);
                     renderMarkerIcon(dc, icons, st.pinnedMarker.source, cat, sx, sy, baseR + 3.0f,
                                      m->collectedCached, true, 1.0f);
@@ -795,7 +801,14 @@ void UiRenderer::drawSection(ID2D1DeviceContext* dc, const D2D1_RECT_F& r, const
 void UiRenderer::drawThemeButtons(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasManager& icons, float x0, float x1, float y) {
     const std::wstring title = tr(st, "ui.icon_style");
     m_brush->SetColor(rgba(0xC8D6EA, 1.0f));
-    dc->DrawText(title.c_str(), static_cast<UINT32>(title.size()), m_fontSmall.Get(), D2D1::RectF(x0 + 2.0f, y, x1, y + 18.0f), m_brush.Get());
+    dc->DrawText(title.c_str(), static_cast<UINT32>(title.size()), m_fontSmall.Get(), D2D1::RectF(x0 + 2.0f, y, x1 - 60.0f, y + 18.0f), m_brush.Get());
+    // This build, at the right of the same line: a picture of the settings says which one it is
+    const std::string build = std::string("v") + kVersion;
+    const std::wstring version(build.begin(), build.end());
+    m_brush->SetColor(rgba(0x9BB0CE, 0.95f));
+    m_fontSmall->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    dc->DrawText(version.c_str(), static_cast<UINT32>(version.size()), m_fontSmall.Get(), D2D1::RectF(x1 - 58.0f, y, x1 - 2.0f, y + 18.0f), m_brush.Get());
+    m_fontSmall->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
     y += 21.0f;
     const char* names[] = {"icon_style.neon", "icon_style.arcade", "icon_style.stickers", "icon_style.ember"};
     const int samples[] = {29120, 29182, 29166};  // book, flamingo, weapon
