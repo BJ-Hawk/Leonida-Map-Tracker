@@ -2381,9 +2381,10 @@ int main(int argc, char** argv) {
         }
         CHECK(st.data.applyMarkerLanguage(dataDir, "en"));
         CHECK(otis->displayTitle() == L"Otis Adams - Teal");
-        // Russian: every group named, the titles and descriptions stay English
+        // Russian: every group named, the titles and descriptions translated (pull request 33)
         CHECK(st.data.applyMarkerLanguage(dataDir, "ru"));
-        CHECK(otis->displayTitle() == L"Otis Adams - Teal");
+        CHECK(otis->displayTitle().rfind(L"Отис Адамс", 0) == 0);
+        CHECK(otis->displayDescription().rfind(L"Местоположение: ", 0) == 0);
         for (const auto& g : st.data.mapgenie.groups) CHECK(!g.wnameLocal.empty());
         // Every language but Chinese names all of Gamersky's groups and categories (#32)
         for (const char* code : {"en", "fr", "de", "es", "it", "pl", "pt-BR", "ru"}) {

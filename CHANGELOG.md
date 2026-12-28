@@ -2,6 +2,10 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
+## Prochaine version
+
+- **Fiches en russe** : les titres et descriptions des 5 007 marqueurs sont traduits, avec l'aide d'une IA. Merci à psih13 (pull request 33).
+
 ## 1.48 — 28 décembre 2026
 
 - **Le numéro de version se lit dans le menu** : en haut de l'onglet Réglages, à droite. Il n'était écrit que dans le journal du jeu.
