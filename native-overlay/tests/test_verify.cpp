@@ -4854,6 +4854,11 @@ int main(int argc, char** argv) {
             st.setLanguage("ar");
             CHECK(lmap::rightToLeft(st.texts.locale()));
             CHECK(lmap::leftToRightRun(L"3.06 km") == L"\x202A" L"3.06 km\x202C" && lmap::leftToRightRun(L"").empty());
+            // The game's own fonts have no Arabic: it is given the English name
+            lmap::MapDataStore::NearbyMarker near39;
+            near39.progressKey = "mg:1091710";
+            near39.title = "\xD9\x85\xD9\x84\xD8\xB9\xD8\xA8";
+            CHECK(st.gameName(near39) == "Fleeca Field");
             wchar_t coords[96];
             std::swprintf(coords, 96, st.texts.text("ui.coords_0f_0f_ls"), 240.0, -2468.0, L"x");
             CHECK(std::wstring(coords).find(L"\x202A" L"240, -2468\x202C") != std::wstring::npos);
@@ -4872,6 +4877,10 @@ int main(int argc, char** argv) {
             st.pinnedMarker = savedPin;
             st.cfg.source = savedSource;
             st.setLanguage("pl");  // as the pages above left it
+            lmap::MapDataStore::NearbyMarker other;
+            other.progressKey = "mg:1091710";
+            other.title = "Stadion";
+            CHECK(st.gameName(other) == "Stadion");
         }
 
         // The 100% tab: the figures of a real game, a line clicked, the player's filters back untouched

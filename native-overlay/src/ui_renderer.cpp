@@ -1877,7 +1877,7 @@ float UiRenderer::cardPhoto(ID2D1DeviceContext* dc, OverlayAppState& st, float x
 // The note being written, with its caret
 void UiRenderer::renderNoteBox(ID2D1DeviceContext* dc, OverlayAppState& st, const D2D1_RECT_F& box) {
     st.buttons.push_back({BTN_NOTE_BOX, box});
-    m_brush->SetColor(rgba(0x101A2C, 0.95f));
+    m_brush->SetColor(rgba(0x161E2F, 0.96f));
     dc->FillRectangle(box, m_brush.Get());
     m_brush->SetColor(rgba(0x38E8FF, 1.0f));
     dc->DrawRectangle(box, m_brush.Get(), 1.2f);

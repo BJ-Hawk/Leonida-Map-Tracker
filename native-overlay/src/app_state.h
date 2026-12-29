@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <string>
 #include <vector>
+#include "blip_text.h"
 #include "config.h"
 #include "delay_keys.h"
 #include "game_progress.h"
@@ -656,6 +657,15 @@ struct OverlayAppState {
         data.shownPos(m, wx, wy);
         wx += cfg.offsetWx;
         wy += cfg.offsetWy;
+    }
+
+    // The name of a marker for the game, which writes it with its own fonts: they have no Arabic, every letter
+    // was a square (seen in game). The English title then.
+    std::string gameName(const MapDataStore::NearbyMarker& n) const {
+        if (rightToLeft(texts.locale())) {
+            if (const Marker* m = data.getMarker(data.refOf(n.progressKey))) return blipTextFor(m->title);
+        }
+        return blipTextFor(n.title);
     }
 
     // The map shows the sea's surface and the ground, not what is below: a pin projected at the bottom

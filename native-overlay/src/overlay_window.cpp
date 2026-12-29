@@ -1181,7 +1181,7 @@ void OverlayWindow::threadMain() {
                         for (const auto& n : pauseSelection) {
                             const auto id = std::hash<std::string>{}(n.progressKey);
                             if (!allowed.insert(id).second || !n.category || !n.category->ownRect.valid() || n.vague) continue;
-                            auto name = cfg.blipNames ? blipTextFor(n.title) : std::string{};
+                            auto name = cfg.blipNames ? m_state.gameName(n) : std::string{};
                             if (cfg.blipNames && name.empty()) name = "Leonida";
                             choices.push_back({id, n.wx, n.wy, n.category->nativeIcon, std::move(name), n.collected});
                         }
@@ -1474,7 +1474,7 @@ void OverlayWindow::threadMain() {
                     const auto item = itemOfKey.find(n.progressKey);
                     t.label = item != itemOfKey.end() ? iconRules.labelFor(item->second.first, item->second.second)
                                                       : iconRules.labelFor(0, 0);
-                    if (m_state.cfg.blipNames) t.name = blipTextFor(n.title);
+                    if (m_state.cfg.blipNames) t.name = m_state.gameName(n);
                     if (rule) {
                         t.style = rule->styleHash;
                         t.sprite = rule->spriteHash;
