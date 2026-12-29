@@ -395,6 +395,7 @@ Viens parler du mod sur le **[serveur Fluxer](https://fluxer.gg/3ryuSGXq)** : an
 - [BJ-Hawk](https://github.com/BJ-Hawk) : les marqueurs dessinés par le jeu sur la carte en pause ([pull request 31](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/31)), la correction des repères en double de la mini-carte et la lecture directe des manettes PlayStation désactivable ([pull request 25](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/25)).
 - [psih13](https://github.com/psih13) : les fiches des marqueurs en russe ([pull request 33](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/33)).
 - [MrHuangJser](https://github.com/MrHuangJser) : les fiches des marqueurs et les quartiers en chinois simplifié ([pull request 35](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/35)), le survol plus fiable des marqueurs sur la carte en pause ([pull request 36](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/36)), la lecture de bien plus d'activités terminées dans la sauvegarde ([pull request 37](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/37)) et les positions et altitudes exactes des marqueurs ([pull request 38](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/38)).
+- [hasanmdaraty](https://github.com/hasanmdaraty) : le mod en arabe ([pull request 39](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/39)).
 
 ## Non versionné
 
