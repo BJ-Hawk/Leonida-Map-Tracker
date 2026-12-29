@@ -11,6 +11,8 @@ Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaN
 - **Survol des marqueurs plus fiable sur la carte en pause**, à la souris et à la manette : zones de survol plus larges sur les repères du jeu, et la fiche suit mieux la souris quand on fait glisser la carte. Par MrHuangJser (pull request 36).
 - **Bien plus de choses cochées d'après la sauvegarde**, même faites avant l'installation du mod : les 20 labos, les véhicules de Moses et de Randy, des missions secondaires, des rencontres de rue, les abonnements des salles de sport, le mini-golf, les adversaires au billard, des bornes d'arcade, les épaves de Wyman, des montres et des livres. Les objets de Lucia et de Jason sont lus tous les deux. Par MrHuangJser (pull request 37).
 - **En chinois, les marqueurs de Gamersky et de MapGenie qui désignent le même objet se cochent ensemble.** Par MrHuangJser (pull request 37).
+- **Marqueurs bien plus précis** : environ 4 350 marqueurs sur 5 007 ont maintenant la position et l'altitude lues dans les fichiers du jeu. Quelques-uns étaient à plus de 100 m de leur vraie place. Par MrHuangJser (pull request 38).
+- **Marqueurs à leur vraie hauteur** sur la carte en pause inclinée et sur la mini-carte : toits, ponts et collines ; ceux qui sont sous l'eau ou sous terre sont dessinés à la surface. Par MrHuangJser (pull request 38).
 
 ## 1.48 — 28 décembre 2026
 

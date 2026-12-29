@@ -97,6 +97,12 @@ Les mesures et une grande partie du travail viennent de [Mathieux83](https://git
 - **Guide** : pages `Minimap`, `MinimapSize`, `MinimapBlips` (les deux dernières selon la réponse) ; `minimap_asked` absent → ces pages seules, une fois (`startSetupMinimap`).
 - **Réglages du fichier seulement** : `minimap_sway` (décalage pour une rotation à fond, en hauteurs d'écran, `-0.0188 0.007` ; `0 0` le coupe), `minimap_anchor` (place de la flèche dans le cadre, `0.5 0.755`), `minimap_icon_scale` (taille des icônes du mod sur la mini-carte, 0,4 à 2, `0.78`), `menu_opacity` (opacité du menu, 0,4 à 1, `0.94`).
 
+### Positions et altitudes des marqueurs (pull request 38)
+
+- `wz` : altitude ; `exact3d` : position et altitude lues dans les fichiers du jeu. Vérifié sur neuf cartes à collectionner relevées en jeu : 3 à 8 m d'écart avant, 0,4 à 1,4 m après.
+- La carte en pause montre la surface de l'eau et du sol : un marqueur plus bas y est dessiné à la surface (`aboveSurface`), comme le jeu le fait pour ses propres repères.
+- `Runtime3dRefiner` corrige un marqueur d'après l'objet vu près du joueur. Une position `exact3d` n'est jamais remplacée par celle du lieu de découverte : pour une cascade, c'est un point en l'air après le tremplin.
+
 ### Taille de la mini-carte et redessin (1.28)
 
 - **Cadre** (`Config::minimapFrame`) : en unités de hauteur d'écran (`min(H, W × 9/16)`), ancré en bas à gauche. Par défaut : gauche 0,0306, largeur 0,2771, hauteur 0,1542 ; grande : 0,0292, 0,3861, 0,2139 ; marge du bas 0,0271. Mesuré en jeu en 3440 × 1440 dans les deux tailles. `minimap_rect_*` n'est écrit dans le `.ini` que s'il diffère des valeurs de la 1.27, qui valaient pour la grande taille.
@@ -388,7 +394,7 @@ Viens parler du mod sur le **[serveur Fluxer](https://fluxer.gg/3ryuSGXq)** : an
 - [corgan2222](https://github.com/corgan2222) : la traduction allemande, le thème Braise et les trois jeux d'icônes ([pull request 14](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/14)).
 - [BJ-Hawk](https://github.com/BJ-Hawk) : les marqueurs dessinés par le jeu sur la carte en pause ([pull request 31](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/31)), la correction des repères en double de la mini-carte et la lecture directe des manettes PlayStation désactivable ([pull request 25](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/25)).
 - [psih13](https://github.com/psih13) : les fiches des marqueurs en russe ([pull request 33](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/33)).
-- [MrHuangJser](https://github.com/MrHuangJser) : les fiches des marqueurs et les quartiers en chinois simplifié ([pull request 35](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/35)), le survol plus fiable des marqueurs sur la carte en pause ([pull request 36](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/36)) et la lecture de bien plus d'activités terminées dans la sauvegarde ([pull request 37](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/37)).
+- [MrHuangJser](https://github.com/MrHuangJser) : les fiches des marqueurs et les quartiers en chinois simplifié ([pull request 35](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/35)), le survol plus fiable des marqueurs sur la carte en pause ([pull request 36](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/36)), la lecture de bien plus d'activités terminées dans la sauvegarde ([pull request 37](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/37)) et les positions et altitudes exactes des marqueurs ([pull request 38](https://github.com/dimouch-design/Leonida-Map-Tracker/pull/38)).
 
 ## Non versionné
 
