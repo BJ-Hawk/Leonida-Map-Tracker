@@ -28,6 +28,10 @@ std::unique_ptr<PictureSource> makeGameCapture(HWND game);
 std::vector<uint8_t> encodeJpeg(const Picture& p, float quality = 0.85f);
 // A picture file, no wider than maxWidth. False: not there, damaged, or not possible here
 bool decodePhoto(const std::filesystem::path& file, int maxWidth, Picture& out);
+// A picture as the cards of the mod have them (data/photos): kCardPhotoW x kCardPhotoH, without the top of the game's
+// picture, where its compass is. False: too small, or it cannot be read
+constexpr int kCardPhotoW = 768, kCardPhotoH = 432;
+bool cardPicture(const std::filesystem::path& file, Picture& out);
 // Mean of the picture's light, 0 to 255: the game shows a black screen as a card opens
 double brightness(const Picture& p);
 

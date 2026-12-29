@@ -1,6 +1,19 @@
 #include "game_capture.h"
 
 namespace lmap {
+bool cardPicture(const std::filesystem::path& file, Picture& out) {
+    Picture whole;  // 820 x 461 for a 16:9 one: the frame is its bottom, in the middle
+    if (!decodePhoto(file, 820, whole) || whole.w < kCardPhotoW || whole.h < kCardPhotoH) return false;
+    const size_t left = static_cast<size_t>(whole.w - kCardPhotoW) / 2, top = static_cast<size_t>(whole.h - kCardPhotoH);
+    out.w = kCardPhotoW;
+    out.h = kCardPhotoH;
+    out.bgra.clear();
+    for (size_t y = 0; y < static_cast<size_t>(kCardPhotoH); ++y) {
+        const auto row = whole.bgra.begin() + static_cast<std::ptrdiff_t>(((top + y) * static_cast<size_t>(whole.w) + left) * 4);
+        out.bgra.insert(out.bgra.end(), row, row + kCardPhotoW * 4);
+    }
+    return true;
+}
 double brightness(const Picture& p) {
     if (p.bgra.size() < 4) return 0.0;
     uint64_t sum = 0, count = 0;

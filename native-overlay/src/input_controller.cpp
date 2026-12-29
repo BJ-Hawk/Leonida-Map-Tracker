@@ -1,4 +1,6 @@
 #include "input_controller.h"
+#include "game_capture.h"
+#include <fstream>
 #include "route_plan.h"
 #include "collect_notice.h"
 #include "setup_guide.h"
@@ -1001,6 +1003,27 @@ void InputController::executeButton(OverlayAppState& st, SharedBridge& bridge, c
                 st.edits.edit(st.card.key).mainPhoto = st.card.photos[static_cast<size_t>(st.card.index)];
                 keepEdit(st, st.card.key);
                 st.card.index = 0;
+            }
+            break;
+        case BTN_PHOTO_SHARE:
+            if (const std::string to = st.shareName(); !to.empty()) {
+                const auto folder = st.baseDir / OverlayAppState::kShareFolder;
+                std::error_code ec;
+                std::filesystem::create_directories(folder, ec);
+                Picture picture;
+                bool done = cardPicture(st.cardPhotoFile(st.card.photos[static_cast<size_t>(st.card.index)]), picture);
+                if (const auto jpeg = done ? encodeJpeg(picture, 0.8f) : std::vector<uint8_t>{}; !jpeg.empty()) {
+                    std::ofstream out(folder / to, std::ios::binary | std::ios::trunc);
+                    out.write(reinterpret_cast<const char*>(jpeg.data()), static_cast<std::streamsize>(jpeg.size()));
+                    out.close();
+                    done = !out.fail();
+                } else {
+                    done = false;
+                }
+                wchar_t toast[256];
+                std::swprintf(toast, 256, tr(st, done ? "input.photo_shared" : "input.photo_not_shared"),
+                              MapDataStore::utf8ToWide(std::string(OverlayAppState::kShareFolder) + "\\" + to).c_str());
+                st.showToast(toast, 7.0);
             }
             break;
         case BTN_PHOTO_DELETE:

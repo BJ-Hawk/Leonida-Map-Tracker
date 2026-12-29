@@ -1870,6 +1870,9 @@ float UiRenderer::cardPhoto(ID2D1DeviceContext* dc, OverlayAppState& st, float x
         if (st.card.index > 0) pill(BTN_PHOTO_MAIN, x0 + 6.0f, y + h - 30.0f, 96.0f, tr(st, "ui.photo_main"), false, 0x38D9A9);
     }
     if (st.card.shipped) return h;
+    if (!st.shareName().empty()) {
+        pill(BTN_PHOTO_SHARE, (x0 + x1) * 0.5f - 48.0f, y + h - 30.0f, 96.0f, tr(st, "ui.photo_share"), false, 0x38E8FF);
+    }
     pill(BTN_PHOTO_DELETE, x1 - 102.0f, y + h - 30.0f, 96.0f, tr(st, !st.card.deleteArmed.empty() ? "ui.photo_sure" : "ui.photo_delete"),
          !st.card.deleteArmed.empty(), 0xFF5E7E);
     return h;

@@ -7110,7 +7110,7 @@ int main(int argc, char** argv) {
                 std::filesystem::copy_file(assetsDir / "data" / "photos" / "1097923.jpg", folder / "1097923.jpg");
                 CHECK(st.loadShippedPhotos() == 1 && drawPhoto());
                 CHECK(st.card.shipped && st.card.photos.size() == 1 && st.detailRect.bottom - st.detailRect.top > plain + 60.0f);
-                CHECK(!has(BTN_PHOTO_DELETE) && !has(BTN_PHOTO_MAIN) && !has(BTN_PHOTO_NEXT) && has(BTN_NOTE_EDIT));
+                CHECK(!has(BTN_PHOTO_DELETE) && !has(BTN_PHOTO_MAIN) && !has(BTN_PHOTO_NEXT) && !has(BTN_PHOTO_SHARE) && has(BTN_NOTE_EDIT));
                 saveShot(d2dCtx.Get(), rt.Get(), "fiche-photo-livree");
                 SurveyIndex none = st.surveys;
                 SurveyRecord own;
@@ -7120,6 +7120,29 @@ int main(int argc, char** argv) {
                 st.surveys.add(own);
                 CHECK(drawPhoto());
                 CHECK(!st.card.shipped && st.card.photos == std::vector<std::string>{"own-0.jpg"} && has(BTN_PHOTO_DELETE));  // his own first
+                {
+                    // Shared: a copy ready for data/photos, under the marker's number; the next one takes its place
+                    const auto shared = st.baseDir / OverlayAppState::kShareFolder / "1097923.jpg";
+                    Picture big;
+                    big.w = 1280; big.h = 720;
+                    big.bgra.assign(static_cast<size_t>(big.w) * big.h * 4, 255);
+                    for (int y = 0; y < 40; ++y) for (int x = 0; x < big.w; ++x) big.bgra[(static_cast<size_t>(y) * big.w + x) * 4 + 1] = 0;  // the compass
+                    const auto asJpeg = encodeJpeg(big);
+                    std::ofstream(ownFile, std::ios::binary | std::ios::trunc).write(reinterpret_cast<const char*>(asJpeg.data()), static_cast<std::streamsize>(asJpeg.size()));
+                    CHECK(st.shareName() == "1097923.jpg" && has(BTN_PHOTO_SHARE) && !std::filesystem::exists(shared));
+                    saveShot(d2dCtx.Get(), rt.Get(), "fiche-photo-partager");
+                    CHECK(press(BTN_PHOTO_SHARE) && std::filesystem::exists(shared));
+                    Picture back;
+                    CHECK(decodePhoto(shared, 2000, back) && back.w == kCardPhotoW && back.h == kCardPhotoH && back.bgra[1] > 230);
+                    CHECK(st.toastText.find(L"photos-to-share\\1097923.jpg") != std::wstring::npos);
+                    draw();
+                    saveShot(d2dCtx.Get(), rt.Get(), "fiche-photo-partagee");
+                    CHECK(press(BTN_PHOTO_SHARE));
+                    std::filesystem::remove(ownFile);  // nothing to copy: said, and the copy already there is kept
+                    CHECK(press(BTN_PHOTO_SHARE) && st.toastText == L"Photo not copied: photos-to-share\\1097923.jpg" && std::filesystem::exists(shared));
+                    std::filesystem::copy_file(folder / "1097923.jpg", ownFile);
+                    st.toastTimer = 0.0;
+                }
                 st.badPhotos.insert("own-0.jpg");  // his own gone: the one delivered again
                 CHECK(drawPhoto() && st.card.shipped && !has(BTN_PHOTO_DELETE));
                 std::filesystem::remove(ownFile);

@@ -4,7 +4,7 @@
 
 <list>: one "<MapGenie id> <file>" per line. Only pictures taken in the game by the mod's surveys, never
 MapGenie's or Gamersky's. The top of the picture goes, with the game's compass; 768 x 432 is about twice the
-width of a card.
+width of a card. A picture already in that shape comes from the card's "Share" button (PHOTOS.md): kept as it is.
 """
 import json
 import sys
@@ -19,6 +19,8 @@ TOP = 0.0625  # of the height: the compass
 
 def picture(src: Path) -> Image.Image:
     im = Image.open(src).convert("RGB")
+    if im.size == SIZE:
+        return im
     w, h = im.size
     top = round(h * TOP)
     ch = h - top

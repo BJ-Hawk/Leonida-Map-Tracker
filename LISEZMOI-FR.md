@@ -101,6 +101,7 @@ Les mesures et une grande partie du travail viennent de [Mathieux83](https://git
 
 - `data\photos\<numéro MapGenie>.jpg`, 768 × 432, fabriquées par `scripts/make_card_photos.py` à partir de photos prises en jeu par les relevés. Jamais d'image de MapGenie ni de Gamersky.
 - `OverlayAppState::refreshCard` : la photo livrée ne sert que si le joueur n'en a pas (`card.shipped`) ; elle ne peut être ni supprimée ni choisie comme principale.
+- Bouton « Partager » (`BTN_PHOTO_SHARE`) : `cardPicture` met la photo du joueur au format des fiches dans `photos-to-share\<numéro>.jpg` ; `make_card_photos.py` reprend telle quelle une image déjà à ce format. Envoi par issue ou pull request, voir `PHOTOS.md`.
 
 ### Positions et altitudes des marqueurs (pull request 38)
 

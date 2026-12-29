@@ -149,6 +149,7 @@ enum ButtonId : int {
     BTN_NOTE_CANCEL = 218,
     BTN_NOTE_ORIGINAL = 219,
     BTN_NOTE_BOX = 220,
+    BTN_PHOTO_SHARE = 221,
     BTN_DETAIL_REVEAL = 36,  // the exact spot of a marker shown in a search circle
 
     // Settings items (clickable + keyboard adjustable)
@@ -251,6 +252,13 @@ struct OverlayAppState {
         }
 #endif
         return shippedPhotos.size();
+    }
+    // Where "Share" puts the player's pictures, named as assets/data/photos wants them (PHOTOS.md). Nothing is sent.
+    static constexpr const char* kShareFolder = "photos-to-share";
+    // The file the picture on the card becomes there; empty: not one of his own, or not a marker of MapGenie
+    std::string shareName() const {
+        const Marker* m = card.shipped || card.photos.empty() ? nullptr : data.getMarker(data.refOf(card.key));
+        return m && m->source == MapSource::MapGenie ? std::to_string(m->id) + ".jpg" : std::string();
     }
     std::filesystem::path cardPhotoFile(const std::string& name) const {
         return card.shipped ? baseDir / "data" / "photos" / name : baseDir / "releves" / "photos" / name;
