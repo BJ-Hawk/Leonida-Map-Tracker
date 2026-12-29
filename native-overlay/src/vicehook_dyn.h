@@ -192,11 +192,6 @@ constexpr uint64_t ID_SET_BLIP_COORDS                   = 0x1DC2B631B0098B0Aull;
 constexpr uint64_t ID_BLIP_ADD_FOR_RADIUS               = 0x15C345EFBC2ED6F4ull;
 // The game's own style of a search area (purple), as CompletionistVI uses it
 constexpr uint32_t kSearchAreaStyle                     = 0xDE4F6F5Cu;
-// Stock short-range pickup style & short-range radar modifier (blip_data.zmt, build 1794606036):
-// unlike BLIP_STYLE_SAFEHOUSE (0xFA79D23F, edge-clamp = always), blip_style_pickup_object + short_range
-// never clamps 100-300 m blips onto the minimap border.
-constexpr uint32_t kBlipStylePickupObject               = 0x7D199FA6u;  // joaat("blip_style_pickup_object")
-constexpr uint32_t kBlipModifierShortRange              = 0x52521B55u;  // joaat("blip_modifier_short_range")
 // SET_BLIP_SPRITE(handle, spriteHash, bool): all by value
 constexpr uint64_t ID_SET_BLIP_SPRITE                   = 0xF812ADA38B08B2CDull;
 // _SET_BLIP_LABEL_KEY(handle, text key): by value; the text of the game's card on the blip

@@ -202,6 +202,7 @@ void scanDatasetLivePins(const OverlayAppState& st, const Dataset& ds, const Liv
                          float sx, float sy, float radiusDip, std::vector<int>& candidates,
                          PinHitSearch& search) {
     if (!ds.loaded) return;
+    const bool onCard = st.mapMask.contains(sx, sy);  // on the game's card: only the blips it can be about
     collectLivePickCandidates(ds, rect, candidates);
     for (int i : candidates) {
         const Marker& m = ds.markers[i];
@@ -209,7 +210,9 @@ void scanDatasetLivePins(const OverlayAppState& st, const Dataset& ds, const Liv
         double wx = 0.0, wy = 0.0;
         float px = 0.0f, py = 0.0f;
         st.markerWorldPos(m, wx, wy);
-        if (!st.projectPausePin(wx, wy, px, py) || st.mapMask.contains(px, py)) continue;
+        if (!st.projectPausePin(wx, wy, px, py)) continue;
+        const bool gameBlip = st.underGameBlip(m);
+        if (st.mapMask.hidesPin(px, py, gameBlip) || (onCard && !gameBlip)) continue;
         search.consider(MarkerRef{ds.source, i}, px, py, sx, sy, pinHitRadiusForMarker(st, &m, radiusDip));
     }
 }
@@ -218,18 +221,21 @@ void scanDatasetLivePins(const OverlayAppState& st, const Dataset& ds, const Liv
 
 MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
                                                MarkerRef currentHover, float* outDistDip) const {
-    if (!st.cfg.overlayEnabled || st.mapMask.contains(sx, sy)) return {};
+    if (!st.cfg.overlayEnabled || st.mapMask.containsFixed(sx, sy)) return {};
     if (st.visiblePins.empty() && st.nativeMap.active) {
         return pickLiveMapPinNear(st, sx, sy, radiusDip, currentHover, outDistDip);
     }
     const float farthest = std::max(radiusDip, 28.0f) + 4.0f;
     PinHitSearch search(radiusDip, farthest, currentHover);
+    const bool onCard = st.mapMask.contains(sx, sy);  // on the game's card: only the blips it can be about
     for (const auto& pin : st.visiblePins) {
         const float dx = pin.sx - sx, dy = pin.sy - sy;
         if (dx * dx + dy * dy >= farthest * farthest) continue;  // before the lookups: thousands of pins, each frame
-        if (st.mapMask.contains(pin.sx, pin.sy)) continue;
+        const Marker* m = st.data.getMarker(pin.ref);
+        const bool gameBlip = m && st.underGameBlip(*m);
+        if (st.mapMask.hidesPin(pin.sx, pin.sy, gameBlip) || (onCard && !gameBlip)) continue;
         if (st.hidingCollected() && st.data.isCollected(pin.ref)) continue;
-        const float rowRadius = pinHitRadiusForMarker(st, st.data.getMarker(pin.ref), radiusDip);
+        const float rowRadius = pinHitRadiusForMarker(st, m, radiusDip);
         search.consider(pin.ref, pin.sx, pin.sy, sx, sy, rowRadius);
     }
     return search.finish(outDistDip);
@@ -254,7 +260,7 @@ MarkerRef InputController::pickMapMarkerAt(RaisedSpotCache& raised, const Overla
                                            float raisedSideDip, float raisedMatchDip, MarkerRef currentHover,
                                            float* outRaisedHeight, float* outPinX, float* outPinY,
                                            float* outHitDistDip) const {
-    if (!st.cfg.overlayEnabled || st.mapMask.contains(sx, sy)) return {};
+    if (!st.cfg.overlayEnabled || st.mapMask.containsFixed(sx, sy)) return {};
     float hitDist = std::numeric_limits<float>::max();
     MarkerRef picked = pickProjectedPinNear(st, sx, sy, pinRadiusDip, currentHover, &hitDist);
     if (picked.valid()) {
@@ -1435,9 +1441,11 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
     }
     if (st.mapMaskChanged) {
         st.mapMaskChanged = false;
-        if (st.hoveredMarker.valid() && (st.mapMask.contains(st.mouseX, st.mouseY) ||
+        const Marker* hovered = st.data.getMarker(st.hoveredMarker);
+        const bool gameBlip = hovered && st.underGameBlip(*hovered);
+        if (st.hoveredMarker.valid() && (st.mapMask.hidesPin(st.mouseX, st.mouseY, gameBlip) ||
             std::any_of(st.visiblePins.begin(), st.visiblePins.end(), [&](const ProjectedPin& pin) {
-                return pin.ref == st.hoveredMarker && st.mapMask.contains(pin.sx, pin.sy);
+                return pin.ref == st.hoveredMarker && st.mapMask.hidesPin(pin.sx, pin.sy, gameBlip);
             }))) {
             hoverCovered = true;
             st.hoveredMarker = {};
@@ -1589,7 +1597,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
                     m_padSelector ? "the controller's selector" : "the mouse", st.mouseX, st.mouseY, st.viewW, st.viewH,
                     st.nativeMap.cursorX, st.nativeMap.cursorY, steered ? 1 : 0);
         }
-        const bool covered = hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY);
+        const bool covered = hoverCovered || st.mapMask.containsFixed(st.mouseX, st.mouseY);
         MarkerRef picked{};
         if (!covered) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f, hitDist = std::numeric_limits<float>::max();
@@ -1641,7 +1649,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
 
     // Resolve queued actions against this frame's pointer. A panel must not let a
     // key act on the previous hover or fall through to a previously pinned card.
-    const bool covered = st.nativeMap.active && (hoverCovered || st.mapMask.contains(st.mouseX, st.mouseY));
+    const bool covered = st.nativeMap.active && (hoverCovered || st.mapMask.containsFixed(st.mouseX, st.mouseY));
     if (bridge.quickCollectRequested.exchange(false) && st.nativeMap.active && !st.menuOpen &&
         m_waysCollect.take(KeyWays::ViceHook, st.animTime) && !covered) {
         performQuickCollect(st);
@@ -1739,7 +1747,7 @@ bool isMouseInsideOpenPanels(const OverlayAppState& st) {
 
 bool canSyncHoverPins(const OverlayAppState& st) {
     if (!st.nativeMap.active || !st.cfg.overlayEnabled || st.visiblePins.empty()) return false;
-    return !isMouseInsideOpenPanels(st) && !st.mapMask.contains(st.mouseX, st.mouseY);
+    return !isMouseInsideOpenPanels(st) && !st.mapMask.containsFixed(st.mouseX, st.mouseY);
 }
 
 MarkerRef chooseCloserHoverPick(MarkerRef primary, float primaryDist, MarkerRef alt, float altDist) {
@@ -1863,7 +1871,7 @@ void InputController::onLButtonDown(OverlayAppState& st, SharedBridge& bridge, c
     }
 
     if (st.nativeMap.active) {
-        if (st.mapMask.contains(x, y)) return;
+        if (st.mapMask.containsFixed(x, y)) return;
         const float baseR = st.estimateMapPinRadiusDip();
         MarkerRef picked = pickMapMarkerAt(m_raisedSpot, st, x, y, std::max(22.0f, baseR + 10.0f), 30.0f, 24.0f, {});
         if (picked.valid()) {

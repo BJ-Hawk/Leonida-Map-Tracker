@@ -520,7 +520,7 @@ static void projectCandidates(OverlayAppState& st, const Dataset& ds, const std:
             ? projectIndexedPin(st, ds, i, indices[i], margin, pin)
             : projectMapPin(st, ds, i, margin, pin);
         if (layer == OverlayAppState::PinLayer::Hidden) continue;
-        if (!st.mapMask.contains(pin.sx, pin.sy)) st.visiblePins.push_back(pin);
+        if (!st.mapMask.hidesPin(pin.sx, pin.sy, layer != OverlayAppState::PinLayer::Overlay)) st.visiblePins.push_back(pin);
         if (layer == OverlayAppState::PinLayer::Overlay)
             draw(ds, ds.markers[i], pin.ref, pin.sx, pin.sy, pin.collected);
     }

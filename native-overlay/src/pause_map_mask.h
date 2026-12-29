@@ -52,6 +52,24 @@ struct PauseMapMask {
         return false;
     }
 
+    // The game's own card on a blip. It opens over the blip it names, and over that blip's pin:
+    // it must not hide them from the pointer, or the mod's card would go as soon as the game's shows.
+    static constexpr size_t kGameCard = 7;
+
+    // Under a panel other than that card
+    bool containsFixed(float x, float y) const {
+        for (size_t i = 0; i < panels.size(); ++i) {
+            const auto& r = panels[i];
+            if (i != kGameCard && x >= r.left && x < r.right && y >= r.top && y < r.bottom) return true;
+        }
+        return false;
+    }
+
+    // A pin the pointer cannot reach: under a panel, the game's card aside for a pin the game has a blip on
+    bool hidesPin(float x, float y, bool underGameBlip) const {
+        return underGameBlip ? containsFixed(x, y) : contains(x, y);
+    }
+
     // Clear only the transparent overlay's marker layer, before Leonida's
     // own controls are drawn. A pin crossing an edge is clipped pixel by pixel.
     void clearPanels(ID2D1DeviceContext* dc, float backdrop) const {

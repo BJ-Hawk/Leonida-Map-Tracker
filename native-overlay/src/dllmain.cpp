@@ -584,7 +584,6 @@ void scriptLoop() {
     bool blipFailureLogged = false;
     const bool hasBlipSprite = vh::nativeAvailable(ID_SET_BLIP_SPRITE);
     const bool hasBlipLabel = vh::nativeAvailable(ID_SET_BLIP_LABEL_KEY);
-    const bool hasBlipModifier = vh::nativeAvailable(lmap::ID_BLIP_ADD_MODIFIER);
     const bool hasSetBlipCoords = vh::nativeAvailable(ID_SET_BLIP_COORDS);
     // The marker's own name on the game's card (blip_text.h), on the known build only: the game calls back into the mod
     const bool hasBlipText = g_bridge.gameVersion == kSyncBuild && vh::nativeAvailable(lmap::ID_BLIP_SET_TEXT);
@@ -1514,10 +1513,6 @@ void scriptLoop() {
                 g_blips.track(target.markerId, target.id, pos, handle, area, ownStyle, live,
                               liveLabel, target.name);
                 const bool exists = handle != 0;
-                if (exists && !target.live && hasBlipModifier) {
-                    vh::invoke<int>(lmap::ID_BLIP_ADD_MODIFIER, static_cast<uint64_t>(static_cast<uint32_t>(handle)),
-                                    static_cast<uint64_t>(kBlipModifierShortRange));
-                }
                 if (exists) pinsChanged = true;
                 const bool setSprite = exists && !ownStyle && target.sprite != 0 && hasBlipSprite;
                 if (setSprite) {

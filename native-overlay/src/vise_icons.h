@@ -44,11 +44,6 @@ inline constexpr bool kViseMayComeLater = false;
 inline constexpr bool kViseMayComeLater = true;
 #endif
 
-// Parent style of the minimap's icons (the Game mode's own style keeps the safehouse's, see setStyle): blip_style_pickup_object (0x7D199FA6).
-// Leaving parent_style = 0 causes VISE to default to BLIP_STYLE_SAFEHOUSE (0xFA79D23F), whose
-// blip_data.zmt record forces radar edge-clamping ("always"), pinning 100-300 m blips to the minimap rim.
-inline constexpr uint32_t kDefaultViseParentStyle = 0x7D199FA6u;
-
 class ViseMapIcons {
 public:
     static constexpr int kMaxNames = 40;      // of VISE's 64, for the other mods
@@ -413,7 +408,7 @@ private:
         const vise_status_t made = m_api.map_sprite_add(m_api.ctx, &sprite, &s.sprite);
         if (made != VISE_OK || s.sprite == 0) return fail(s, icon, "map_sprite_add", made);
 
-        const vise_status_t styled = setStyle(s, name, scale, icon == kWorldOwner);
+        const vise_status_t styled = setStyle(s, name, scale);
         if (styled != VISE_OK || s.style == 0) return fail(s, icon, "map_style_add", styled);
 
         auto& homes = m_homes[icon];
@@ -426,14 +421,11 @@ private:
         return VISE_OK;
     }
 
-    vise_status_t setStyle(Slot& s, const std::string& name, float scale, bool world = false) {
+    vise_status_t setStyle(Slot& s, const std::string& name, float scale) {
         vise_gameui_map_style_v1 style{};
         style.size = sizeof(style);
         style.name = name.c_str();
-        style.sprite = s.sprite;
-        // Game mode's pins are on the pause map: parent 0, the safehouse's, so the map's filters show them with those.
-        // The minimap's: a short-range parent, or the game holds the far ones at its rim.
-        style.parent_style = world ? 0u : kDefaultViseParentStyle;
+        style.sprite = s.sprite;  // parent 0: the safehouse's style, so the map's filters show it with those
         if (scale != 1.0f) {
             style.flags = VISE_GAMEUI_MAP_STYLE_SCALE;
             style.scale = scale;

@@ -5710,6 +5710,41 @@ int main(int argc, char** argv) {
         st.visiblePins.resize(2);
         std::printf("[PASS] Pause panels exclude hidden targets and pointers while preserving search pins\n");
 
+        // The game's own card opens over the blip under the pointer, and over that blip's pin: the mod's card stays.
+        {
+            const auto hits = st.visiblePins;
+            lmap::MapPanels gameUi = kCompactMenu;
+            gameUi.floating = {550.0f / 1920, 390.0f / 1080, 950.0f / 1920, 450.0f / 1080};
+            st.menuOpen = false;
+            st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0, 0.0}});
+            CHECK(st.underGameBlip(*st.data.getMarker(pinned)) && !st.underGameBlip(*st.data.getMarker(other)));
+            input.onMouseMove(st, 600.0f, 385.0f);
+            CHECK(st.hoveredMarker == pinned);
+            st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f, false, gameUi);
+            st.mapMaskChanged = true;
+            input.updateFrame(st, bridge, tel, nullptr, 96.0f, 0.016);
+            CHECK(st.hoveredMarker == pinned);
+            input.onMouseMove(st, 600.0f, 385.0f);
+            CHECK(st.hoveredMarker == pinned && st.activeDetailMarker() == pinned);
+            input.onMouseMove(st, 602.0f, 395.0f);  // the pointer itself on the card
+            CHECK(st.hoveredMarker == pinned);
+            input.onMouseMove(st, 900.0f, 385.0f);  // the mod's own pin under the card is hidden, as before
+            CHECK(!st.hoveredMarker.valid());
+            input.onMouseMove(st, 900.0f, 395.0f);
+            CHECK(!st.hoveredMarker.valid());
+            gameUi.floating = {};
+            gameUi.mission = {550.0f / 1920, 390.0f / 1080, 950.0f / 1920, 450.0f / 1080};  // another panel hides both
+            st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f, false, gameUi);
+            input.onMouseMove(st, 600.0f, 385.0f);
+            CHECK(!st.hoveredMarker.valid());
+            st.setGamePins({});
+            st.mapMask = {};
+            st.mapMaskChanged = false;
+            st.visiblePins = hits;
+            st.menuOpen = true;
+            std::puts("[PASS] The game's card on a blip leaves that blip's marker to the pointer");
+        }
+
         CHECK(checkHiddenHover(st, tel, pinned, other) == 0);
 
         input.onLButtonDown(st, bridge, tel, 600.0f, 400.0f);
@@ -6945,9 +6980,9 @@ int main(int argc, char** argv) {
     icons.shutdown();
     CoUninitialize();
     // Test pause-map hover & info-card UX fixes: drag-pan inertia guard, center deadzone,
-    // pinned card, post-render syncHoverToVisiblePins, and VISE short-range parent style.
+    // pinned card, post-render syncHoverToVisiblePins. The icons stay in the safehouses' family (parent 0) for the map's filters.
     {
-        CHECK(fakevise::lastParentStyle == lmap::kDefaultViseParentStyle && fakevise::lastParentStyle != 0u);
+        CHECK(fakevise::lastParentStyle == 0u);
         using lmap::MapPointer;
         bool pad = false;
         CHECK(lmap::chooseMapPointer(pad, false, true, false, true, true, false) == MapPointer::GameCursor && !pad);
@@ -6996,7 +7031,7 @@ int main(int argc, char** argv) {
         hSt.visiblePins.push_back({pinB, 1280.0f, 720.0f, false});
         CHECK(hInput.syncHoverToVisiblePins(hSt) && hSt.hoveredMarker == pinB);
     }
-    std::printf("[PASS] Pause-map hover UX: drag inertia, center deadzone, pinned card, syncHoverToVisiblePins, VISE parent style\n");
+    std::printf("[PASS] Pause-map hover UX: drag inertia, center deadzone, pinned card, syncHoverToVisiblePins, VISE parent style 0\n");
     std::printf("[PASS] All Direct2D render passes succeeded (NativeMap + 3-Tab Menu + DetailCard + NearbyHUD)\n");
     return 0;
 }
