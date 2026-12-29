@@ -802,6 +802,7 @@ void OverlayWindow::threadMain() {
             }
             if (m_bridge->saveReloaded.exchange(false, std::memory_order_acq_rel)) {
                 gameSyncResolver = GameSyncResolver{};
+                if (!refineCatalog.empty()) m_bridge->setRefineExcluded(buildRefineExcluded());
             }
             refinedCoords.clear();
             m_bridge->takeRefinedCoords(refinedCoords);

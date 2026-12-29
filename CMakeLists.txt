@@ -144,6 +144,7 @@ if (WIN32)
             native-overlay/src/vicehook_dyn.cpp
             native-overlay/src/native_map_cam.cpp
             native-overlay/src/minimap_cam.cpp
+            native-overlay/src/family_cooldowns.cpp
             native-overlay/src/object_pool_scan.cpp
             native-overlay/src/config.cpp
             native-overlay/src/map_data.cpp

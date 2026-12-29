@@ -1564,7 +1564,8 @@ void scriptLoop() {
                         [](uint32_t own) { return g_blips.usesStyle(own); });
                     if (wantStyle != curOwnStyle) return false;
                 }
-                const vh::Vector3 movedPos{static_cast<float>(t.wx), static_cast<float>(t.wy), moveFallbackZ, 0.0f};
+                const vh::Vector3 movedPos{static_cast<float>(t.wx), static_cast<float>(t.wy),
+                                           t.hasWz ? t.wz : moveFallbackZ, 0.0f};
                 vh::invoke<void>(ID_SET_BLIP_COORDS, static_cast<uint64_t>(static_cast<uint32_t>(pinHandle)), movedPos);
                 return true;
             });
