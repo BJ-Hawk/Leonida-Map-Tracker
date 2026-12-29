@@ -6048,6 +6048,13 @@ int main(int argc, char** argv) {
         CHECK(uMg.exact3d && uMg.runtimeRefined && uMg.hasWz && std::fabs(uMg.wx - (-496.5)) < 1e-6 && std::fabs(uMg.wz - 11.75f) < 1e-4f);
         CHECK(uGs.exact3d && uGs.runtimeRefined && uGs.hasWz && std::fabs(uGs.wx - (-496.5)) < 1e-6 && std::fabs(uGs.wz - 11.75f) < 1e-4f);
         CHECK(!rStore.gamersky.markers[1].runtimeRefined && std::fabs(rStore.gamersky.markers[1].wx - (-600.0)) < 1e-6);
+        // Two MapGenie markers sharing a Gamersky one: moving the first leaves the second where it is
+        rStore.mapgenie.markers[1].moved = false;
+        rStore.gamerskyLinks = {{0, 0}, {0, 1}};
+        CHECK(rStore.applyRuntimeRefinement("mg:500", -497.5, 303.0, 11.75f).updated);
+        CHECK(std::fabs(rStore.mapgenie.markers[0].wx - (-497.5)) < 1e-6 && std::fabs(rStore.gamersky.markers[0].wx - (-497.5)) < 1e-6);
+        CHECK(!rStore.mapgenie.markers[1].runtimeRefined && std::fabs(rStore.mapgenie.markers[1].wx - (-500.0)) < 1e-6);
+        CHECK(rStore.applyRuntimeRefinement("mg:500", -496.5, 302.25, 11.75f).updated);
         std::vector<int> qHits;
         rStore.mapgenie.queryWorldRect(-497.0, 302.0, -496.0, 303.0, qHits);
         CHECK(qHits.size() == 1 && qHits[0] == 0);

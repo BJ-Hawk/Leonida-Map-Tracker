@@ -1464,7 +1464,7 @@ void scriptLoop() {
                 runtimeRefiner.setTargets(std::move(refineTargetsBuf));
                 refineTargetsBuf.clear();
             }
-            if (tel.valid && !tel.screenFadedOut && pedValidTicks > 150 &&
+            if (runtimeRefiner.due(nowMs) && tel.valid && !tel.screenFadedOut && pedValidTicks > 150 &&
                 g_bridge.gameSyncEnabled.load(std::memory_order_relaxed)) {
                 for (uint32_t h : told) refineExcludedSet.insert(h);
                 refineBatchOut.clear();

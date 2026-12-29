@@ -148,6 +148,7 @@ public:
         m_cursor = 0;
     }
 
+    bool due(uint64_t nowMs) const { return !m_live.empty() && nowMs >= m_nextTickMs; }
     size_t targetCount() const { return m_live.size(); }
     const std::vector<RuntimeRefineTarget>& liveTargets() const { return m_live; }
 

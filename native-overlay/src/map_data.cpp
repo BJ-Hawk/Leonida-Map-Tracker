@@ -1212,12 +1212,19 @@ MapDataStore::RuntimeRefineResult MapDataStore::applyRuntimeRefinement(const std
     res.updated = true;
     res.progressKey = m.progressKey;
 
-    if (!gamerskyLinks.empty()) {
-        ensureTwinIndex();
-        if (auto it = m_twinKeys.find(m.progressKey); it != m_twinKeys.end()) {
-            res.twinKey = mirrorRuntimeRefinementToTwins(*this, it->second, oldWx, oldWy,
-                                                         wx, wy, wz, newTx, newTy, maxTwinGapM);
-        }
+    // Only the markers linked to this one in the other source. The groups of ensureTwinIndex also hold
+    // its neighbours of the same source: moved with it, they would all end up on the same spot.
+    std::vector<std::string> linked;
+    for (const auto& [gsIdx, mgIdx] : gamerskyLinks) {
+        const bool fromMg = ref.source == MapSource::MapGenie;
+        if ((fromMg ? mgIdx : gsIdx) != ref.index) continue;
+        const Dataset& other = fromMg ? gamersky : mapgenie;
+        const int otherIdx = fromMg ? gsIdx : mgIdx;
+        if (otherIdx < 0 || otherIdx >= static_cast<int>(other.markers.size())) continue;
+        linked.push_back(other.markers[static_cast<size_t>(otherIdx)].progressKey);
+    }
+    if (!linked.empty()) {
+        res.twinKey = mirrorRuntimeRefinementToTwins(*this, linked, oldWx, oldWy, wx, wy, wz, newTx, newTy, maxTwinGapM);
     }
     return res;
 }
