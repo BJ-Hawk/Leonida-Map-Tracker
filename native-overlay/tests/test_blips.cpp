@@ -1573,4 +1573,31 @@ int main() {
     map.retireAll();
     CHECK(map.retryRemovals(1) && world.empty() && map.empty() && !map.occupied(10));
     std::puts("[PASS] Area and pin share the budget and recycled handles preserve the new reservation");
+
+    // Same-tick in-place coordinate update via moveCoords (MAP::SET_BLIP_COORDS)
+    world[60] = {2, a};
+    map.track(20, 21, a, 60, 0, 0x4D535400u, lmap::LiveMapPin{});
+    script = 1;
+    Target snapped = target(20, 99);
+    snapped.wx = -6450.25;
+    snapped.wy = 2828.75;
+    int movedCount = 0;
+    const int removesBeforeMove = removes;
+    map.refresh({snapped}, 0, [&](int pinId, const Target& t, uint32_t ownStyle) {
+        CHECK(pinId == 60 && ownStyle == 0x4D535400u);
+        world[pinId].pos = {static_cast<float>(t.wx), static_cast<float>(t.wy), 0.0f, 0.0f};
+        ++movedCount;
+        return true;
+    });
+    map.retryRemovals();
+    CHECK(movedCount == 1 && removes == removesBeforeMove && map.liveCount() == 1 && map.occupied(20));
+    script = 3;
+    map.refresh({snapped}, 0);
+    map.retryRemovals();
+    CHECK(map.liveCount() == 1 && std::abs(world[60].pos.x - (-6450.25f)) < 1e-3f);
+    script = 2;
+    map.retireAll();
+    map.retryRemovals();
+    CHECK(map.empty() && world.empty());
+    std::puts("[PASS] Same-tick coordinate refresh moves active blip in place without deferred cross-script removal");
 }

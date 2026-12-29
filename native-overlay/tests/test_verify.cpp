@@ -110,7 +110,9 @@ vise_status_t VISE_CALL spriteAdd(void*, const vise_gameui_map_sprite_v1* s, uin
     return VISE_OK;
 }
 vise_status_t VISE_CALL spriteRemove(void*, uint32_t h) { calls.push_back("sprite- " + std::to_string(h)); return VISE_OK; }
+uint32_t lastParentStyle = 0xDEADBEEFu;
 vise_status_t VISE_CALL styleAdd(void*, const vise_gameui_map_style_v1* s, uint32_t* out) {
+    lastParentStyle = s->parent_style;
     calls.push_back(std::string("style+ ") + s->name + " sprite " + std::to_string(s->sprite));
     const bool scaled = (s->flags & VISE_GAMEUI_MAP_STYLE_SCALE) != 0;
     styleScales.push_back(scaled ? s->scale : 0.0f);
@@ -5699,8 +5701,15 @@ int main(int argc, char** argv) {
 
         input.onLButtonDown(st, bridge, tel, 600.0f, 400.0f);
         CHECK(st.pinnedMarker == pinned && closed == 0);
-        input.onMouseMove(st, 900.0f, 400.0f);  // menu open: the mouse may cross pins on its way to the card
-        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == pinned);
+        input.onMouseMove(st, 900.0f, 400.0f);  // menu open: hovering another map pin previews its card live
+        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == other);
+        input.onMouseMove(st, 750.0f, 400.0f);  // off map pins: reverts to pinned
+        CHECK(!st.hoveredMarker.valid() && st.activeDetailMarker() == pinned);
+        input.onMouseMove(st, 900.0f, 400.0f);
+        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == other);
+        st.noteEditing = true;  // while actively editing a note on the pinned card, pinned stays locked
+        CHECK(st.activeDetailMarker() == pinned);
+        st.noteEditing = false;
 
         st.menuOpen = false;  // menu closed: the pin under the mouse, then the pinned one again
         CHECK(st.activeDetailMarker() == other);
@@ -6925,6 +6934,66 @@ int main(int argc, char** argv) {
     ui.shutdown();
     icons.shutdown();
     CoUninitialize();
+    // Test pause-map hover & info-card UX fixes: drag-pan inertia guard, center deadzone,
+    // menuHoverPreview, post-render syncHoverToVisiblePins, and VISE short-range parent style.
+    {
+        CHECK(fakevise::lastParentStyle == lmap::kDefaultViseParentStyle && fakevise::lastParentStyle != 0u);
+        using lmap::MapPointer;
+        bool pad = false;
+        CHECK(lmap::chooseMapPointer(pad, false, true, false, true, true, false) == MapPointer::GameCursor && !pad);
+        CHECK(lmap::chooseMapPointer(pad, false, false, false, true, true, false) == MapPointer::Windows && !pad);
+        CHECK(lmap::chooseMapPointer(pad, false, true, false, false, false, true) == MapPointer::PadSelector && pad);
+        pad = false;
+        CHECK(lmap::chooseMapPointer(pad, false, true, false, true, false, false) == MapPointer::PadSelector && pad);
+        CHECK(lmap::chooseMapPointer(pad, true, false, false, true, true, true) == MapPointer::Windows && !pad);
+
+        lmap::NativeMapSnapshot curSnap{};
+        curSnap.active = true;
+        curSnap.vpW = 3840.0f;
+        curSnap.vpH = 2160.0f;
+        curSnap.cursorX = 1920.0f;
+        curSnap.cursorY = 1080.0f;
+        float gx = 0.0f, gy = 0.0f;
+        CHECK(!lmap::steeredMapCursor(curSnap, false, 2560.0f, 1440.0f, gx, gy, false));
+        CHECK(lmap::steeredMapCursor(curSnap, false, 2560.0f, 1440.0f, gx, gy, true));
+        CHECK(std::fabs(gx - 1280.0f) <= 0.5f && std::fabs(gy - 720.0f) <= 0.5f);
+
+        lmap::OverlayAppState hSt{};
+        hSt.viewW = 2560.0f;
+        hSt.viewH = 1440.0f;
+        hSt.cfg.overlayEnabled = true;
+        hSt.cfg.showDetailOnHover = true;
+        hSt.nativeMap.active = true;
+        hSt.nativeMap.vpW = 2560.0f;
+        hSt.nativeMap.vpH = 1440.0f;
+        hSt.mouseX = 1280.0f;
+        hSt.mouseY = 720.0f;
+        hSt.menuOpen = true;
+        hSt.menuRect = D2D1::RectF(16.0f, 16.0f, 400.0f, 900.0f);
+        hSt.detailRect = D2D1::RectF(2100.0f, 16.0f, 2540.0f, 900.0f);
+        const lmap::MarkerRef pinA{lmap::MapSource::MapGenie, 0};
+        const lmap::MarkerRef pinB{lmap::MapSource::MapGenie, 1};
+        hSt.pinnedMarker = pinA;
+        hSt.hoveredMarker = pinB;
+        hSt.menuHoverPreview = false;
+        CHECK(hSt.activeDetailMarker() == pinA);
+        hSt.menuHoverPreview = true;
+        CHECK(hSt.activeDetailMarker() == pinB);
+        hSt.noteEditing = true;
+        CHECK(hSt.activeDetailMarker() == pinA);
+        hSt.noteEditing = false;
+
+        hSt.menuOpen = false;
+        hSt.pinnedMarker = {};
+        hSt.hoveredMarker = {};
+        hSt.menuHoverPreview = false;
+        hSt.visiblePins.clear();
+        lmap::InputController hInput;
+        CHECK(!hInput.syncHoverToVisiblePins(hSt) && !hSt.hoveredMarker.valid());
+        hSt.visiblePins.push_back({pinB, 1280.0f, 720.0f, false});
+        CHECK(hInput.syncHoverToVisiblePins(hSt) && hSt.hoveredMarker == pinB);
+    }
+    std::printf("[PASS] Pause-map hover UX: drag inertia, center deadzone, menuHoverPreview, syncHoverToVisiblePins, VISE parent style\n");
     std::printf("[PASS] All Direct2D render passes succeeded (NativeMap + 3-Tab Menu + DetailCard + NearbyHUD)\n");
     return 0;
 }
