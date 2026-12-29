@@ -1087,6 +1087,22 @@ int testSaveSyncRegressions(const std::filesystem::path& assets) {
     CHECK(data.resyncProgress({mgFirst}, "20261228-120000") == 1);
     CHECK(!data.progress.isCollected(mgFirst) && !data.progress.isCollected(gsFirst));
 
+    // One MapGenie marker linked to several Gamersky ones: they go together, and none comes back at the next start
+    {
+        std::unordered_map<int, std::vector<int>> byMg;
+        for (const auto& [gs, mg] : data.gamerskyLinks) byMg[mg].push_back(gs);
+        const auto several = std::find_if(byMg.begin(), byMg.end(), [](const auto& e) { return e.second.size() > 1; });
+        CHECK(several != byMg.end());
+        const std::string mg = data.mapgenie.markers[static_cast<size_t>(several->first)].progressKey;
+        const std::string a = data.gamersky.markers[static_cast<size_t>(several->second[0])].progressKey;
+        const std::string b = data.gamersky.markers[static_cast<size_t>(several->second[1])].progressKey;
+        CHECK(data.toggleCollected(data.refOf(b)));
+        CHECK(data.progress.isCollected(a) && data.progress.isCollected(b) && data.progress.isCollected(mg));
+        CHECK(!data.toggleCollected(data.refOf(a)));
+        CHECK(!data.progress.isCollected(a) && !data.progress.isCollected(b) && !data.progress.isCollected(mg));
+        CHECK(data.syncGamerskyTwins(false) == 0 && !data.progress.isCollected(a));
+    }
+
     // 4. Both protagonists' persistent inventories (Lucia 0xC0000002 + Jason 0xC0000003) are always included
     const auto invJasonActive = collectInventoryIds(
         0xFFFFFFFFC0000003ull, {0xFFFFFFFFFFFFFFFFull, 0xFFFFFFFFFFFFFFFFull, 0xFFFFFFFFFFFFFFFFull},
@@ -1097,20 +1113,19 @@ int testSaveSyncRegressions(const std::filesystem::path& assets) {
         [](uint32_t id) { return id == kLuciaInventoryId || id == kJasonInventoryId || id == 0xC000000Au; });
     CHECK((invTempPed == std::vector<uint32_t>{0xC0000007u, kLuciaInventoryId, kJasonInventoryId, 0xC000000Au}));
 
-    // 5. Save reload resets told, opReported, opAnswered, kitReported, cursors, and timers completely
+    // 5. Save reload resets the flags, cursors, and timers completely
     SyncSessionFlags flags;
     flags.scanBaselineDone = flags.statBaselineDone = flags.extraSummaryLogged = true;
     flags.scanCursor = flags.statCursor = flags.opCursor = flags.kitCursor = 5;
     flags.scanResumeMs = flags.statResumeMs = flags.extraResumeMs = 9999;
     flags.extraLastTotal = 51;
     flags.statLastLogged = 29;
-    std::unordered_set<uint32_t> told = {0x11111111u, 0x22222222u};
     std::vector<bool> scanRep = {true, true}, opRep = {true}, opAns = {true}, kitRep = {true, false};
-    flags.reset(told, scanRep, opRep, opAns, kitRep);
+    flags.reset(scanRep, opRep, opAns, kitRep);
     CHECK(!flags.scanBaselineDone && !flags.statBaselineDone && !flags.extraSummaryLogged);
     CHECK(flags.scanCursor == 0 && flags.statCursor == 0 && flags.opCursor == 0 && flags.kitCursor == 0);
     CHECK(flags.scanResumeMs == 0 && flags.statResumeMs == 0 && flags.extraResumeMs == 0);
-    CHECK(told.empty() && !scanRep[0] && !scanRep[1] && !opRep[0] && !opAns[0] && !kitRep[0]);
+    CHECK(!scanRep[0] && !scanRep[1] && !opRep[0] && !opAns[0] && !kitRep[0]);
 
     std::printf("[PASS] Save sync regressions: pool completion, Chinese gs/mg twin sync, protagonist inventories, save reload reset\n");
     return 0;

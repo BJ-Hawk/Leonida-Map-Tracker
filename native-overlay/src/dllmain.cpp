@@ -460,7 +460,7 @@ void scriptLoop() {
     std::vector<DiscoverySyncItem> discItems;
     std::vector<FamilySyncItem> famItems;
     std::vector<bool> opReported, kitReported, discReported, famReported;
-    std::vector<bool> opAnswered, discAnswered, famAnswered;  // read at least once (resync, #26)
+    std::vector<bool> opAnswered, discAnswered;  // read at least once (resync, #26)
     {
         lmap::GameItemMap gameItems;
         if (g_bridge.gameVersion == kSyncBuild && gameItems.load(dataDir / "data" / "game_items.txt")) {
@@ -486,7 +486,6 @@ void scriptLoop() {
         discReported.assign(discItems.size(), false);
         discAnswered.assign(discItems.size(), false);
         famReported.assign(famItems.size(), false);
-        famAnswered.assign(famItems.size(), false);
         vh::log("Game sync: scanning %zu gang locations, %zu weapon kits, %zu discovery locations and %zu encounter families",
                 opHashes.size(), kitHashes.size(), discItems.size(), famItems.size());
     }
@@ -855,9 +854,7 @@ void scriptLoop() {
             pickupWatch.reset();
             openPickups.clear();
             if (scanBaselineDone) vh::log("Game sync: a save is loading, the finds are read again");
-            syncFlags.reset(told, scanReported, opReported, opAnswered, kitReported,
-                            &discReported, &discAnswered, &famReported, &famAnswered);
-            g_bridge.saveReloaded.store(true, std::memory_order_release);
+            syncFlags.reset(scanReported, opReported, opAnswered, kitReported, &discReported, &discAnswered, &famReported);
             for (auto& counter : counters) counter.pending = counter.completeSent = false;
             for (auto& item : statItems) {
                 item.reported = false;
@@ -878,6 +875,8 @@ void scriptLoop() {
         // told to the overlay too, which unticks it. One whole pass of each kind of question, a minute at most.
         if (g_bridge.resyncRequested.exchange(false, std::memory_order_acq_rel) && !resyncActive) {
             restartSync(false);
+            told.clear();  // what this save holds is told again, and what it finds later too
+            g_bridge.saveReloaded.store(true, std::memory_order_release);  // sets are counted again from nothing
             resyncActive = true;
             resyncDeadlineMs = nowMs + 60000;
             resyncScanDone = scanHashes.empty();
@@ -903,9 +902,8 @@ void scriptLoop() {
                 if (discReported[i]) answer.found.push_back(discItems[i].hash);
                 else if (discAnswered[i]) answer.notFound.push_back(discItems[i].hash);
             }
-            for (size_t i = 0; i < famItems.size(); ++i) {
+            for (size_t i = 0; i < famItems.size(); ++i) {  // exhausted or unknown: one that can still come back may have been done
                 if (famReported[i]) answer.found.push_back(famItems[i].hash);
-                else if (famAnswered[i]) answer.notFound.push_back(famItems[i].hash);
             }
             for (const auto& item : statItems) {
                 if (lmap::isCounterKind(item.kind)) continue;
@@ -1073,7 +1071,7 @@ void scriptLoop() {
                                                        reinterpret_cast<uint64_t>(&value)) != 0;
                 if (opAnswered[opCursor] && (value & 0xFFFFFFFFull) != 0) {
                     opReported[opCursor] = true;
-                    g_bridge.pushFound(opHashes[opCursor]);
+                    pushFoundOnce(opHashes[opCursor]);
                 }
             }
             for (; budget > 0 && opCursor >= opHashes.size() && kitCursor < kitHashes.size(); --budget, ++kitCursor) {
@@ -1082,7 +1080,7 @@ void scriptLoop() {
                     if (vh::invoke<int>(ID_INVENTORY_GET_ITEM_COUNT, static_cast<uint64_t>(inventoryIds[i]),
                                         static_cast<uint64_t>(kitHashes[kitCursor]), static_cast<uint64_t>(0)) > 0) {
                         kitReported[kitCursor] = true;
-                        g_bridge.pushFound(kitHashes[kitCursor]);
+                        pushFoundOnce(kitHashes[kitCursor]);
                         break;
                     }
                 }
@@ -1093,7 +1091,7 @@ void scriptLoop() {
                 discAnswered[discCursor] = true;
                 if (isContentLocationDone(discItems[discCursor].locHash)) {
                     discReported[discCursor] = true;
-                    g_bridge.pushFound(discItems[discCursor].hash);
+                    pushFoundOnce(discItems[discCursor].hash);
                 }
             }
             if (opCursor >= opHashes.size() && kitCursor >= kitHashes.size() && discCursor >= discItems.size()) {
@@ -1102,12 +1100,11 @@ void scriptLoop() {
                         g_bridge.gameBase, g_bridge.gameVersion, exhaustedFamilies);
                     if (famReadable) {
                         for (size_t i = 0; i < famItems.size(); ++i) {
-                            famAnswered[i] = true;
                             if (famReported[i]) continue;
                             if (lmap::matchesFamilyCooldown(exhaustedFamilies, famItems[i].familyHash,
                                                             famItems[i].variation, famItems[i].category)) {
                                 famReported[i] = true;
-                                g_bridge.pushFound(famItems[i].hash);
+                                pushFoundOnce(famItems[i].hash);
                             }
                         }
                     }

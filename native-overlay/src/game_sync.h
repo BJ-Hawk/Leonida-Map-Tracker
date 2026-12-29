@@ -377,7 +377,8 @@ inline std::vector<uint32_t> collectInventoryIds(uint64_t pedInventoryRaw,
     return ids;
 }
 
-// Script-side per-save scan cursors and deduplication state, reset atomically whenever another save loads.
+// Script-side per-save scan cursors and flags, reset together whenever another save loads. What was already told
+// to the overlay is not among them: a marker the player unticked must not come back at every load.
 struct SyncSessionFlags {
     bool scanBaselineDone = false;
     bool statBaselineDone = false;
@@ -393,18 +394,17 @@ struct SyncSessionFlags {
     size_t extraLastTotal = 0;
     size_t statLastLogged = static_cast<size_t>(-1);
 
-    void reset(std::unordered_set<uint32_t>& told, std::vector<bool>& scanReported,
+    void reset(std::vector<bool>& scanReported,
                std::vector<bool>& opReported, std::vector<bool>& opAnswered,
                std::vector<bool>& kitReported,
                std::vector<bool>* discReported = nullptr, std::vector<bool>* discAnswered = nullptr,
-               std::vector<bool>* famReported = nullptr, std::vector<bool>* famAnswered = nullptr) {
+               std::vector<bool>* famReported = nullptr) {
         scanBaselineDone = statBaselineDone = false;
         scanCursor = statCursor = opCursor = kitCursor = discCursor = 0;
         scanResumeMs = statResumeMs = extraResumeMs = 0;
         extraSummaryLogged = false;
         extraLastTotal = 0;
         statLastLogged = static_cast<size_t>(-1);
-        told.clear();
         std::fill(scanReported.begin(), scanReported.end(), false);
         std::fill(opReported.begin(), opReported.end(), false);
         std::fill(opAnswered.begin(), opAnswered.end(), false);
@@ -412,7 +412,6 @@ struct SyncSessionFlags {
         if (discReported) std::fill(discReported->begin(), discReported->end(), false);
         if (discAnswered) std::fill(discAnswered->begin(), discAnswered->end(), false);
         if (famReported) std::fill(famReported->begin(), famReported->end(), false);
-        if (famAnswered) std::fill(famAnswered->begin(), famAnswered->end(), false);
     }
 };
 

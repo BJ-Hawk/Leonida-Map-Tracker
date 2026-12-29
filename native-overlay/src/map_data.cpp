@@ -885,6 +885,22 @@ void MapDataStore::ensureTwinIndex() const {
         auto& mList = m_twinKeys[mgKey];
         if (std::find(mList.begin(), mList.end(), gsKey) == mList.end()) mList.push_back(gsKey);
     }
+    // The same object can have several Gamersky markers: every marker of the group knows all the others,
+    // or one left ticked would bring the others back at the next start
+    std::unordered_map<std::string, std::vector<std::string>> groups;
+    for (const auto& [key, direct] : m_twinKeys) {
+        std::vector<std::string> group{key};
+        for (size_t i = 0; i < group.size(); ++i) {
+            const auto it = m_twinKeys.find(group[i]);
+            if (it == m_twinKeys.end()) continue;
+            for (const auto& twin : it->second) {
+                if (std::find(group.begin(), group.end(), twin) == group.end()) group.push_back(twin);
+            }
+        }
+        group.erase(group.begin());
+        groups.emplace(key, std::move(group));
+    }
+    m_twinKeys = std::move(groups);
     m_twinIndexBuilt = true;
 }
 
@@ -907,22 +923,15 @@ bool MapDataStore::setKeyCollected(const std::string& key, bool wantCollected) {
     return true;
 }
 
-static bool isValidTwinLink(int gsIdx, int mgIdx, size_t gsCount, size_t mgCount) {
-    if (gsIdx < 0 || mgIdx < 0) return false;
-    return static_cast<size_t>(gsIdx) < gsCount && static_cast<size_t>(mgIdx) < mgCount;
-}
-
 int MapDataStore::syncGamerskyTwins(bool saveToDisk) {
     if (!mirrorTwinsEnabled()) return 0;
     int mirrored = 0;
-    for (const auto& [gsIdx, mgIdx] : gamerskyLinks) {
-        if (!isValidTwinLink(gsIdx, mgIdx, gamersky.markers.size(), mapgenie.markers.size())) continue;
-        const std::string& gsKey = gamersky.markers[static_cast<size_t>(gsIdx)].progressKey;
-        const std::string& mgKey = mapgenie.markers[static_cast<size_t>(mgIdx)].progressKey;
-        const bool hasGs = progress.isCollected(gsKey);
-        const bool hasMg = progress.isCollected(mgKey);
-        if (hasGs == hasMg) continue;
-        if (setKeyCollected(hasGs ? mgKey : gsKey, true)) ++mirrored;
+    ensureTwinIndex();
+    for (const auto& [key, twins] : m_twinKeys) {
+        if (!progress.isCollected(key)) continue;
+        for (const auto& twin : twins) {
+            if (setKeyCollected(twin, true)) ++mirrored;
+        }
     }
     if (mirrored > 0) {
         ++collectionRevision;
