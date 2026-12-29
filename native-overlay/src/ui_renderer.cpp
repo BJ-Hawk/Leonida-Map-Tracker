@@ -50,6 +50,98 @@ const wchar_t* tr(const OverlayAppState& st, const char* key) {
     return st.texts.text(key);
 }
 
+const wchar_t* colonSep(const OverlayAppState& st) {
+    return st.cfg.isChinese() ? L"：" : L" : ";
+}
+
+std::wstring formatMetersValue(const OverlayAppState& st, int metres) {
+    wchar_t buf[32];
+    std::swprintf(buf, 32, st.cfg.isChinese() ? L"%d 米" : L"%d m", metres);
+    return buf;
+}
+
+std::wstring formatSecondsValue(const OverlayAppState& st, float sec) {
+    wchar_t buf[32];
+    std::swprintf(buf, 32, st.cfg.isChinese() ? L"%g 秒" : L"%g s", sec);
+    return buf;
+}
+
+float districtPillHalfWidth(const std::wstring& name) {
+    float half = 10.0f;
+    for (wchar_t ch : name) half += (ch >= 0x2E80) ? 7.2f : 3.6f;
+    return std::clamp(half, 34.0f, 105.0f);
+}
+
+#ifdef _MSC_VER
+bool isChineseLocalePrefix(const std::wstring& locale) {
+    if (locale.size() < 2) return false;
+    const bool z = (locale[0] == L'z' || locale[0] == L'Z');
+    const bool h = (locale[1] == L'h' || locale[1] == L'H');
+    return z && h;
+}
+#endif
+
+const wchar_t* selectUiFontFamily(IDWriteFactory* dwrite, const std::wstring& locale) {
+#ifdef _MSC_VER
+    if (dwrite && isChineseLocalePrefix(locale)) {
+        Microsoft::WRL::ComPtr<IDWriteFontCollection> sysFonts;
+        if (SUCCEEDED(dwrite->GetSystemFontCollection(&sysFonts, FALSE)) && sysFonts) {
+            constexpr const wchar_t* kZhFamilies[] = {
+                L"Microsoft YaHei UI", L"Microsoft YaHei", L"SimHei", L"SimSun"
+            };
+            for (const wchar_t* cand : kZhFamilies) {
+                UINT32 idx = 0;
+                BOOL exists = FALSE;
+                if (SUCCEEDED(sysFonts->FindFamilyName(cand, &idx, &exists)) && exists) {
+                    return cand;
+                }
+            }
+        }
+    }
+#else
+    (void)dwrite;
+    (void)locale;
+#endif
+    return L"Segoe UI";
+}
+
+struct FontLookSpec {
+    const wchar_t* family;
+    const wchar_t* localeName;
+    float scale;
+    DWRITE_FONT_WEIGHT boldWeight;
+};
+
+FontLookSpec makeFontLookSpec(int look, const wchar_t* uiFamily, const wchar_t* localeName) {
+    const bool pixel = (look == static_cast<int>(UiLook::Arcade));
+    DWRITE_FONT_WEIGHT bold = DWRITE_FONT_WEIGHT_BOLD;
+    if (look == static_cast<int>(UiLook::Stickers)) bold = DWRITE_FONT_WEIGHT_BLACK;
+    else if (look == static_cast<int>(UiLook::Ember)) bold = DWRITE_FONT_WEIGHT_SEMI_BOLD;
+    return {pixel ? L"Consolas" : uiFamily, localeName, pixel ? 0.95f : 1.0f, bold};
+}
+
+void createFormattedFont(IDWriteFactory* dwrite, const FontLookSpec& spec,
+                         float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT align,
+                         DWRITE_PARAGRAPH_ALIGNMENT valign, bool wrap,
+                         Microsoft::WRL::ComPtr<IDWriteTextFormat>& out) {
+    out.Reset();
+    const DWRITE_FONT_WEIGHT actualWeight = (weight == DWRITE_FONT_WEIGHT_BOLD) ? spec.boldWeight : weight;
+    dwrite->CreateTextFormat(spec.family, nullptr, actualWeight,
+                             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                             size * spec.scale, spec.localeName, &out);
+    if (!out) return;
+    out->SetTextAlignment(align);
+    out->SetParagraphAlignment(valign);
+    out->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+    if (!wrap) {
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        // "0/20…", never "0/20" for 0/202
+        Microsoft::WRL::ComPtr<IDWriteInlineObject> dots;
+        dwrite->CreateEllipsisTrimmingSign(out.Get(), &dots);
+        out->SetTrimming(&trim, dots.Get());
+    }
+}
+
 }  // namespace
 
 D2D1_COLOR_F UiRenderer::raw(uint32_t rgb, float a) {
@@ -61,6 +153,34 @@ D2D1_COLOR_F UiRenderer::raw(uint32_t rgb, float a) {
     );
 }
 
+void UiRenderer::rebuildFonts(const std::wstring& locale) {
+    if (!m_dwrite) return;
+    const wchar_t* uiFamily = selectUiFontFamily(m_dwrite.Get(), locale);
+    const wchar_t* localeName = locale.empty() ? L"" : locale.c_str();
+    IDWriteFactory* dw = m_dwrite.Get();
+
+    for (int look = 0; look < kUiLooks; ++look) {
+        const FontLookSpec spec = makeFontLookSpec(look, uiFamily, localeName);
+        createFormattedFont(dw, spec, 15.5f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontTitle);
+        createFormattedFont(dw, spec, 13.0f, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontBody);
+        createFormattedFont(dw, spec, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontBodyCenter);
+        createFormattedFont(dw, spec, 11.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSmall);
+        createFormattedFont(dw, spec, 11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSmallCenter);
+        createFormattedFont(dw, spec, 12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true, m_fontDesc);
+        createFormattedFont(dw, spec, 22.0f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupTitle);
+        createFormattedFont(dw, spec, 14.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true, m_fontSetupText);
+        createFormattedFont(dw, spec, 14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupChoice);
+        createFormattedFont(dw, spec, 14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupButton);
+        const auto slots = fontSlots();
+        for (int i = 0; i < kFonts; ++i) m_lookFonts[look][i] = *slots[i];
+    }
+    m_fontLocale = locale;
+    m_fontsBuilt = true;
+    const auto slots = fontSlots();
+    const int cur = std::clamp(static_cast<int>(m_look), 0, kUiLooks - 1);
+    for (int i = 0; i < kFonts; ++i) *slots[i] = m_lookFonts[cur][i];
+}
+
 bool UiRenderer::init(ID2D1Factory1* d2dFactory, ID2D1DeviceContext* dc) {
     shutdown();
     m_d2dFactory = d2dFactory;
@@ -70,48 +190,8 @@ bool UiRenderer::init(ID2D1Factory1* d2dFactory, ID2D1DeviceContext* dc) {
                                      reinterpret_cast<IUnknown**>(m_dwrite.GetAddressOf()));
     if (FAILED(hr)) return false;
 
-    const wchar_t* family = L"Segoe UI";
-    float scale = 1.0f;
-    DWRITE_FONT_WEIGHT bold = DWRITE_FONT_WEIGHT_BOLD;
-    auto mkFont = [&](float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT align,
-                      DWRITE_PARAGRAPH_ALIGNMENT valign, bool wrap,
-                      Microsoft::WRL::ComPtr<IDWriteTextFormat>& out) {
-        m_dwrite->CreateTextFormat(family, nullptr, weight == DWRITE_FONT_WEIGHT_BOLD ? bold : weight,
-                                   DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-                                   size * scale, L"", &out);
-        if (out) {
-            out->SetTextAlignment(align);
-            out->SetParagraphAlignment(valign);
-            out->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
-            DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
-            // "0/20…", never "0/20" for 0/202
-            Microsoft::WRL::ComPtr<IDWriteInlineObject> dots;
-            if (!wrap) m_dwrite->CreateEllipsisTrimmingSign(out.Get(), &dots);
-            if (!wrap) out->SetTrimming(&trim, dots.Get());
-        }
-    };
-
-    for (int look = 0; look < kUiLooks; ++look) {
-        const bool pixel = look == static_cast<int>(UiLook::Arcade);
-        family = pixel ? L"Consolas" : L"Segoe UI";
-        scale = pixel ? 0.95f : 1.0f;  // its letters are wider
-        bold = look == static_cast<int>(UiLook::Stickers) ? DWRITE_FONT_WEIGHT_BLACK
-             : look == static_cast<int>(UiLook::Ember)    ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_BOLD;
-        mkFont(15.5f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontTitle);
-        mkFont(13.0f, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontBody);
-        mkFont(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontBodyCenter);
-        mkFont(11.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSmall);
-        mkFont(11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSmallCenter);
-        mkFont(12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true, m_fontDesc);
-        mkFont(22.0f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupTitle);
-        mkFont(14.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true, m_fontSetupText);
-        mkFont(14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupChoice);
-        mkFont(14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, m_fontSetupButton);
-        const auto slots = fontSlots();
-        for (int i = 0; i < kFonts; ++i) m_lookFonts[look][i] = *slots[i];
-    }
-    m_look = static_cast<UiLook>(kUiLooks - 1);  // the last one made
-    useLook(0);
+    m_look = UiLook::Neon;
+    rebuildFonts(L"");
 
     dc->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &m_brush);
     initEmber(dc);          // optional: without it, its panels are plain
@@ -121,6 +201,8 @@ bool UiRenderer::init(ID2D1Factory1* d2dFactory, ID2D1DeviceContext* dc) {
 
 void UiRenderer::shutdown() {
     for (auto& fonts : m_lookFonts) for (auto& f : fonts) f.Reset();
+    m_fontLocale.clear();
+    m_fontsBuilt = false;
     m_pinSprites.shutdown();
     m_photoBitmap.Reset();
     m_photoOf.reset();
@@ -152,6 +234,7 @@ void UiRenderer::render(ID2D1DeviceContext* dc, OverlayAppState& st, IconAtlasMa
         m_haveHits = false;
     }
     st.minimapPinsDrawn = 0;
+    if (!m_fontsBuilt || st.texts.locale() != m_fontLocale) rebuildFonts(st.texts.locale());
     useLook(st.cfg.iconStyle);
     icons.setAtlas(st.cfg.iconAtlas());
     m_pinSprites.beginFrame();
@@ -365,9 +448,10 @@ void UiRenderer::renderDistrictNames(ID2D1DeviceContext* dc, OverlayAppState& st
     std::vector<D2D1_RECT_F> placed;
     for (int d : order) {
         const auto& district = st.data.districts[d];
+        const std::wstring& dname = district.displayName();
         float sx = 0.0f, sy = 0.0f;
         if (!cam.projectWorldToDip(district.wx + st.cfg.offsetWx, district.wy + st.cfg.offsetWy, st.viewW, st.viewH, sx, sy)) continue;
-        const float half = std::clamp(static_cast<float>(district.wname.size()) * 3.6f + 10.0f, 34.0f, 90.0f);
+        const float half = districtPillHalfWidth(dname);
         const D2D1_RECT_F r = D2D1::RectF(sx - half, sy - 17.0f, sx + half, sy + 17.0f);
         if (r.right < 0.0f || r.left > st.viewW || r.bottom < 0.0f || r.top > st.viewH) continue;
         const bool taken = std::any_of(placed.begin(), placed.end(), [&](const D2D1_RECT_F& o) {
@@ -380,7 +464,7 @@ void UiRenderer::renderDistrictNames(ID2D1DeviceContext* dc, OverlayAppState& st
         m_brush->SetColor(raw(0x0B101C, 0.88f));
         dc->FillRoundedRectangle(D2D1::RoundedRect(r, 6.0f, 6.0f), m_brush.Get());
         m_brush->SetColor(raw(0xFFFFFF, 1.0f));
-        dc->DrawText(district.wname.c_str(), static_cast<UINT32>(district.wname.size()), m_fontSmallCenter.Get(),
+        dc->DrawText(dname.c_str(), static_cast<UINT32>(dname.size()), m_fontSmallCenter.Get(),
                      D2D1::RectF(r.left, r.top + 1.0f, r.right, r.top + 17.0f), m_brush.Get());
         const std::wstring share = percentText(st, static_cast<float>(counts[d].percent()), 0);
         m_brush->SetColor(raw(done ? 0x38D9A9 : 0x38E8FF, 1.0f));
@@ -842,7 +926,7 @@ std::wstring UiRenderer::nativeMapBannerText(const OverlayAppState& st) {
     st.data.totalsFor(st.cfg.source, coll, total);
 
     const wchar_t* srcLbl = (st.cfg.source == MapSource::MapGenie)
-        ? (st.cfg.sourceChoice() ? L"MapGenie EN" : L"MapGenie")
+        ? ((st.cfg.sourceChoice() && !st.cfg.isChinese()) ? L"MapGenie EN" : L"MapGenie")
         : (st.cfg.source == MapSource::Both
             ? tr(st, "ui.gamersky_mapgenie")
             : tr(st, "ui.gamersky_zh"));
@@ -1270,7 +1354,7 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
         if (byDistrict && st.data.districtFilter >= 0) {
             const D2D1_RECT_F r = D2D1::RectF(x0, y, x1, y + 25.0f);
             drawPillButton(dc, st, BTN_DISTRICT_TOUR, r,
-                           tr(st, "ui.district_tour") + std::wstring(L" : ") + st.data.districts[st.data.districtFilter].wname, false,
+                           tr(st, "ui.district_tour") + std::wstring(colonSep(st)) + st.data.districts[st.data.districtFilter].displayName(), false,
                            ptIn(r, st.mouseX, st.mouseY), 0x9B7BFF);
             y += 31.0f;
         }
@@ -1471,7 +1555,7 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
                 m_brush->SetColor(focused ? rgba(0xFFAA3B, 1.0f) : rgba(0x38E8FF, 0.9f));
                 dc->DrawText(L"›", 1, m_fontBody.Get(), D2D1::RectF(rr.left + 3.0f, rr.top, rr.left + 12.0f, rr.bottom - 5.0f), m_brush.Get());
             }
-            const std::wstring& name = st.data.districts[row.progressIdx].wname;
+            const std::wstring& name = st.data.districts[row.progressIdx].displayName();
             m_brush->SetColor(done ? rgba(0x38D9A9, 1.0f) : rgba(0xE8F1FF, 1.0f));
             dc->DrawText(name.c_str(), static_cast<UINT32>(name.size()), m_fontSmall.Get(),
                          D2D1::RectF(rr.left + 12.0f, rr.top, rr.right - 142.0f, rr.bottom - 3.0f), m_brush.Get());
@@ -1566,13 +1650,13 @@ void UiRenderer::renderControlMenu(ID2D1DeviceContext* dc, OverlayAppState& st, 
                 case SET_SEARCH_CIRCLE:
                     name = tr(st, "ui.search_circle");
                     on = st.cfg.searchCircleM > 0;
-                    if (on) { std::swprintf(vbuf, 64, L"%d m", st.cfg.searchCircleM); val = vbuf; }
+                    if (on) val = formatMetersValue(st, st.cfg.searchCircleM);
                     else val = tr(st, "ui.search_circle.exact");
                     break;
                 case SET_PIN_REST:
                     name = tr(st, "ui.pin_rest");
                     on = st.cfg.pinRestSec > 0.0f;
-                    if (on) { std::swprintf(vbuf, 64, L"%g s", st.cfg.pinRestSec); val = vbuf; }
+                    if (on) val = formatSecondsValue(st, st.cfg.pinRestSec);
                     else val = tr(st, "ui.off");
                     break;
                 case SET_HIDE_COLLECTED:
@@ -2362,6 +2446,7 @@ void UiRenderer::renderPadMenu(ID2D1DeviceContext* dc, OverlayAppState& st, Icon
         std::wstring label;
         uint32_t accent = 0xFF4DA6;
         wchar_t buf[160];
+        const wchar_t* sep = colonSep(st);
         switch (static_cast<PadRow>(i)) {
             case PadRow::Route: label = routing ? tr(st, "ui.route_clear") : tr(st, "pad.route"); break;
             case PadRow::Tour: label = tr(st, "pad.tour"); break;
@@ -2372,9 +2457,9 @@ void UiRenderer::renderPadMenu(ID2D1DeviceContext* dc, OverlayAppState& st, Icon
             case PadRow::District: {
                 std::wstring v = tr(st, "pad.all_districts");
                 if (const int d = st.data.districtFilter; d >= 0) {
-                    v = st.data.districts[d].wname + L"  " + percentText(st, static_cast<float>(st.districtCounts()[d].percent()), 0);
+                    v = st.data.districts[d].displayName() + L"  " + percentText(st, static_cast<float>(st.districtCounts()[d].percent()), 0);
                 }
-                label = L"◀   " + std::wstring(tr(st, "pad.district")) + L" : " + v + L"   ▶";
+                label = L"◀   " + std::wstring(tr(st, "pad.district")) + sep + v + L"   ▶";
                 accent = 0xFFAA3B;
                 break;
             }
@@ -2395,35 +2480,29 @@ void UiRenderer::renderPadMenu(ID2D1DeviceContext* dc, OverlayAppState& st, Icon
                 accent = 0x9B7BFF;
                 break;
             case PadRow::SearchCircle: {
-                std::wstring v;
-                if (st.cfg.searchCircleM > 0) {
-                    wchar_t m[32];
-                    std::swprintf(m, 32, L"%d m", st.cfg.searchCircleM);
-                    v = m;
-                } else {
-                    v = tr(st, "ui.search_circle.exact");
-                }
-                label = L"◀   " + std::wstring(tr(st, "ui.search_circle")) + L" : " + v + L"   ▶";
+                std::wstring v = st.cfg.searchCircleM > 0 ? formatMetersValue(st, st.cfg.searchCircleM)
+                                                          : std::wstring(tr(st, "ui.search_circle.exact"));
+                label = L"◀   " + std::wstring(tr(st, "ui.search_circle")) + sep + v + L"   ▶";
                 accent = 0xFFD43B;
                 break;
             }
             case PadRow::Reveal: label = tr(st, "pad.reveal"); accent = 0xFFD43B; break;
             case PadRow::Collect: label = tr(st, "pad.collect"); accent = 0x38D9A9; break;
             case PadRow::MapIcons:
-                label = L"◀   " + std::wstring(tr(st, "pad.map_icons")) + L" : " +
+                label = L"◀   " + std::wstring(tr(st, "pad.map_icons")) + sep +
                         tr(st, st.cfg.overlayEnabled ? "pad.icons_shown" : "pad.icons_hidden") + L"   ▶";
                 accent = 0x38E8FF;
                 break;
             case PadRow::Minimap: {
                 const char* keys[] = {st.viseFound ? "ui.minimap_mode.game_vise" : "ui.minimap_mode.game",
                                       "ui.minimap_mode.mod", "ui.minimap_mode.off"};
-                label = L"◀   " + std::wstring(tr(st, "ui.minimap_mode")) + L" : " +
+                label = L"◀   " + std::wstring(tr(st, "ui.minimap_mode")) + sep +
                         tr(st, keys[std::clamp(static_cast<int>(st.cfg.minimapMode), 0, 2)]) + L"   ▶";
                 accent = 0x38E8FF;
                 break;
             }
             case PadRow::Collected:
-                label = L"◀   " + std::wstring(tr(st, "pad.collected")) + L" : " +
+                label = L"◀   " + std::wstring(tr(st, "pad.collected")) + sep +
                         tr(st, st.cfg.hideCollected ? "pad.found_hidden" : "pad.found_shown") + L"   ▶";
                 accent = 0x38E8FF;
                 break;
