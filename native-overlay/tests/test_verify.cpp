@@ -4054,6 +4054,19 @@ int main(int argc, char** argv) {
             CHECK(renderExtras() == 3 && view->visiblePins.size() == 3);
             view->overflowPinIds.clear();
             CHECK(view->nativeOnly() && renderExtras() == 0 && view->visiblePins.size() == 1);
+            {
+                // Before the first draw the hover reads the markers themselves: those the game does not show stay out
+                const auto drawn = view->visiblePins;
+                const float pinY = 120.f - view->pausePinLift();
+                lmap::InputController early;
+                view->visiblePins.clear();
+                early.onMouseMove(*view, float(pinX[0]), pinY);
+                CHECK(!view->hoveredMarker.valid());
+                early.onMouseMove(*view, float(pinX[2]), pinY);
+                CHECK(view->hoveredMarker == lmap::MarkerRef(ds.source, 2));
+                view->hoveredMarker = {};
+                view->visiblePins = drawn;
+            }
 
             // A nearby Game blip already supplies the icon. Overlay adds only the ring.
             ds.markers.back().collectedCached = false;
@@ -5313,37 +5326,37 @@ int main(int argc, char** argv) {
             pins.back() = {2, 100, 0};
             view->setGamePins(pins);
             lmap::RaisedSpotCache cache;
-            CHECK(!cache.matches(*view));
-            CHECK(cache.pick(*view, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY));
+            CHECK(cache.pick(*view, view->mouseX, view->mouseY, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
             // Same tilted camera and stationary cursor across a live renderer switch.
             view->liveWorld = true;
             view->cfg.nativeMapPins = true;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 43.28f) < .1f);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993 && std::fabs(h - 43.28f) < .1f);
             view->cfg.nativeMapPins = false;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 80.f) < .1f);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993 && std::fabs(h - 80.f) < .1f);
             float pinX = 0, pinY = 0;
             view->nativeMap.zPlane = 40;
             CHECK(view->projectPausePin(100, 0, pinX, pinY) && pinX == 1060 && pinY == 520);
             view->nativeMap.zPlane = 0;
             for (int i = 0; i < 250; ++i) {
                 h = 0;
-                CHECK(cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
+                CHECK(cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993 && std::fabs(h - 80.0f) < 1.0f);
             }
             view->mouseX += 40;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == -1 && cache.matches(*view));
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == -1 && cache.matches(*view, view->mouseX, view->mouseY));
             view->nativeMap.fullComposite.c[3][0] += 40;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993);
             view->nativeMap.zPlane = 40;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993 && std::fabs(h - 40.0f) < 1.0f);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993 && std::fabs(h - 40.0f) < 1.0f);
             view->viewW /= 2;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == -1);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == -1);
             view->nativeMap.vpW /= 2;
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 1993);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 1993);
             std::swap(pins.front(), pins.back());
             view->setGamePins(pins);
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == 0);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == 0);
             view->setGamePins({});
-            CHECK(!cache.matches(*view) && cache.pick(*view, h) == -1);
+            CHECK(!cache.matches(*view, view->mouseX, view->mouseY) && cache.pick(*view, view->mouseX, view->mouseY, h) == -1);
             std::printf("[PASS] Raised blip picks reuse stationary hits and misses until projection, cursor or pins change\n");
         }
         std::printf("[PASS] Map cursor of the game: followed only when it is the one the mouse moves\n");
@@ -5701,15 +5714,12 @@ int main(int argc, char** argv) {
 
         input.onLButtonDown(st, bridge, tel, 600.0f, 400.0f);
         CHECK(st.pinnedMarker == pinned && closed == 0);
-        input.onMouseMove(st, 900.0f, 400.0f);  // menu open: hovering another map pin previews its card live
-        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == other);
-        input.onMouseMove(st, 750.0f, 400.0f);  // off map pins: reverts to pinned
-        CHECK(!st.hoveredMarker.valid() && st.activeDetailMarker() == pinned);
+        st.detailScroll = 44.0f;
+        input.onMouseMove(st, 900.0f, 400.0f);  // menu open: the mouse may cross pins on its way to the card
+        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == pinned && st.detailScroll == 44.0f);
+        input.onMouseMove(st, 750.0f, 400.0f);
+        CHECK(!st.hoveredMarker.valid() && st.activeDetailMarker() == pinned && st.detailScroll == 44.0f);
         input.onMouseMove(st, 900.0f, 400.0f);
-        CHECK(st.hoveredMarker == other && st.activeDetailMarker() == other);
-        st.noteEditing = true;  // while actively editing a note on the pinned card, pinned stays locked
-        CHECK(st.activeDetailMarker() == pinned);
-        st.noteEditing = false;
 
         st.menuOpen = false;  // menu closed: the pin under the mouse, then the pinned one again
         CHECK(st.activeDetailMarker() == other);
@@ -6935,7 +6945,7 @@ int main(int argc, char** argv) {
     icons.shutdown();
     CoUninitialize();
     // Test pause-map hover & info-card UX fixes: drag-pan inertia guard, center deadzone,
-    // menuHoverPreview, post-render syncHoverToVisiblePins, and VISE short-range parent style.
+    // pinned card, post-render syncHoverToVisiblePins, and VISE short-range parent style.
     {
         CHECK(fakevise::lastParentStyle == lmap::kDefaultViseParentStyle && fakevise::lastParentStyle != 0u);
         using lmap::MapPointer;
@@ -6975,25 +6985,18 @@ int main(int argc, char** argv) {
         const lmap::MarkerRef pinB{lmap::MapSource::MapGenie, 1};
         hSt.pinnedMarker = pinA;
         hSt.hoveredMarker = pinB;
-        hSt.menuHoverPreview = false;
         CHECK(hSt.activeDetailMarker() == pinA);
-        hSt.menuHoverPreview = true;
-        CHECK(hSt.activeDetailMarker() == pinB);
-        hSt.noteEditing = true;
-        CHECK(hSt.activeDetailMarker() == pinA);
-        hSt.noteEditing = false;
 
         hSt.menuOpen = false;
         hSt.pinnedMarker = {};
         hSt.hoveredMarker = {};
-        hSt.menuHoverPreview = false;
         hSt.visiblePins.clear();
         lmap::InputController hInput;
         CHECK(!hInput.syncHoverToVisiblePins(hSt) && !hSt.hoveredMarker.valid());
         hSt.visiblePins.push_back({pinB, 1280.0f, 720.0f, false});
         CHECK(hInput.syncHoverToVisiblePins(hSt) && hSt.hoveredMarker == pinB);
     }
-    std::printf("[PASS] Pause-map hover UX: drag inertia, center deadzone, menuHoverPreview, syncHoverToVisiblePins, VISE parent style\n");
+    std::printf("[PASS] Pause-map hover UX: drag inertia, center deadzone, pinned card, syncHoverToVisiblePins, VISE parent style\n");
     std::printf("[PASS] All Direct2D render passes succeeded (NativeMap + 3-Tab Menu + DetailCard + NearbyHUD)\n");
     return 0;
 }

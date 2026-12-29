@@ -91,22 +91,22 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
     return best;
 }
 
-bool RaisedSpotCache::matches(const OverlayAppState& st, float sideDip) const {
+bool RaisedSpotCache::matches(const OverlayAppState& st, float sx, float sy, float sideDip) const {
     const auto& map = st.nativeMap;
     return m_owner == &st && m_revision == st.gameBlipRevision &&
-           m_sx == st.mouseX && m_sy == st.mouseY + st.pausePinLift() &&
+           m_sx == sx && m_sy == sy + st.pausePinLift() &&
            m_viewW == st.viewW && m_viewH == st.viewH && m_sideDip == sideDip &&
            m_map.active == map.active && m_map.zPlane == map.zPlane &&
            m_map.vpW == map.vpW && m_map.vpH == map.vpH && m_map.fullComposite.equals(map.fullComposite);
 }
 
-int RaisedSpotCache::pick(const OverlayAppState& st, float& height, float sideDip) {
-    if (!matches(st, sideDip)) {
+int RaisedSpotCache::pick(const OverlayAppState& st, float sx, float sy, float& height, float sideDip) {
+    if (!matches(st, sx, sy, sideDip)) {
         m_owner = &st;
         m_revision = st.gameBlipRevision;
         m_map = st.nativeMap;
-        m_sx = st.mouseX;
-        m_sy = st.mouseY + st.pausePinLift();
+        m_sx = sx;
+        m_sy = sy + st.pausePinLift();
         m_viewW = st.viewW;
         m_viewH = st.viewH;
         m_sideDip = sideDip;
@@ -167,7 +167,8 @@ float pinHitRadiusForMarker(const OverlayAppState& st, const Marker* m, float ra
 bool isLiveMarkerVisibleForPick(const OverlayAppState& st, const Dataset& ds, const Marker& m) {
     if (m.catIndex >= 0 && !ds.categories[m.catIndex].enabled) return false;
     if (!st.data.inDistrict(m)) return false;
-    return !(st.hidingCollected() && m.collectedCached);
+    if (st.hidingCollected() && m.collectedCached) return false;
+    return st.pinLayer(m) != OverlayAppState::PinLayer::Hidden;  // past the game's limit, or not published yet
 }
 
 struct LivePickRect {
@@ -221,8 +222,11 @@ MarkerRef InputController::pickProjectedPinNear(const OverlayAppState& st, float
     if (st.visiblePins.empty() && st.nativeMap.active) {
         return pickLiveMapPinNear(st, sx, sy, radiusDip, currentHover, outDistDip);
     }
-    PinHitSearch search(radiusDip, std::max(radiusDip, 28.0f) + 4.0f, currentHover);
+    const float farthest = std::max(radiusDip, 28.0f) + 4.0f;
+    PinHitSearch search(radiusDip, farthest, currentHover);
     for (const auto& pin : st.visiblePins) {
+        const float dx = pin.sx - sx, dy = pin.sy - sy;
+        if (dx * dx + dy * dy >= farthest * farthest) continue;  // before the lookups: thousands of pins, each frame
         if (st.mapMask.contains(pin.sx, pin.sy)) continue;
         if (st.hidingCollected() && st.data.isCollected(pin.ref)) continue;
         const float rowRadius = pinHitRadiusForMarker(st, st.data.getMarker(pin.ref), radiusDip);
@@ -246,7 +250,7 @@ MarkerRef InputController::pickLiveMapPinNear(const OverlayAppState& st, float s
     return search.finish(outDistDip);
 }
 
-MarkerRef InputController::pickMapMarkerAt(const OverlayAppState& st, float sx, float sy, float pinRadiusDip,
+MarkerRef InputController::pickMapMarkerAt(RaisedSpotCache& raised, const OverlayAppState& st, float sx, float sy, float pinRadiusDip,
                                            float raisedSideDip, float raisedMatchDip, MarkerRef currentHover,
                                            float* outRaisedHeight, float* outPinX, float* outPinY,
                                            float* outHitDistDip) const {
@@ -259,8 +263,7 @@ MarkerRef InputController::pickMapMarkerAt(const OverlayAppState& st, float sx, 
     }
     if (st.gameBlipSpots.empty()) return {};
     float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
-    const int spot = pickRaisedSpot(st.nativeMap, st.viewW, st.viewH, sx, sy + st.pausePinLift(),
-                                    st.gameBlipSpots, 14.0f, 320.0f, raisedSideDip, &height);
+    const int spot = raised.pick(st, sx, sy, height, raisedSideDip);
     if (spot < 0) return {};
     if (st.projectPausePin(st.gameBlipSpots[spot].first, st.gameBlipSpots[spot].second, gx2, gy2)) {
         float pinDist = std::numeric_limits<float>::max();
@@ -735,7 +738,6 @@ static void clickProgressCopy(OverlayAppState& st, int idx) {
 
 void InputController::resetMapPointer(OverlayAppState& st) {
     st.hoveredMarker = {};
-    st.menuHoverPreview = false;
     m_padSelector = false;
     m_haveSelectorRef = false;
     m_gameCursorEverMoved = false;
@@ -1364,7 +1366,6 @@ void InputController::activateMenuRow(OverlayAppState& st, SharedBridge& bridge,
                 }
             }
             st.pinnedMarker = row.markerRef;
-            st.menuHoverPreview = false;
             st.detailScroll = 0.0f;
             st.showToast(tr(st, "input.pinned") + m->displayTitle() +
                          tr(st, "input.view_details_on_right_or_press"), 2.5);
@@ -1592,11 +1593,11 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
         MarkerRef picked{};
         if (!covered) {
             float height = 0.0f, gx2 = 0.0f, gy2 = 0.0f, hitDist = std::numeric_limits<float>::max();
-            picked = pickMapMarkerAt(st, st.mouseX, st.mouseY, pickRadius, raisedSideDip, 24.0f,
+            picked = pickMapMarkerAt(m_raisedSpot, st, st.mouseX, st.mouseY, pickRadius, raisedSideDip, 24.0f,
                                      st.hoveredMarker, &height, &gx2, &gy2, &hitDist);
             if (m_hasAltPadProbe) {
                 float altHeight = 0.0f, altGx = 0.0f, altGy = 0.0f, altDist = std::numeric_limits<float>::max();
-                const MarkerRef altPicked = pickMapMarkerAt(st, m_altPadProbeX, m_altPadProbeY, pickRadius,
+                const MarkerRef altPicked = pickMapMarkerAt(m_raisedAlt, st, m_altPadProbeX, m_altPadProbeY, pickRadius,
                                                             raisedSideDip, 24.0f, st.hoveredMarker,
                                                             &altHeight, &altGx, &altGy, &altDist);
                 if (altPicked.valid() && (!picked.valid() || altDist < hitDist)) {
@@ -1612,11 +1613,7 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
                         height, st.mouseX, st.mouseY, gx2, gy2);
             }
         }
-        if (picked != st.hoveredMarker || st.menuHoverPreview) {
-            st.hoveredMarker = picked;
-            st.menuHoverPreview = false;
-            st.detailScroll = 0.0f;
-        }
+        st.setHovered(picked);
         updatePinFade(st, dt);
 
         // The controller: a button held on the card's marker (issue 19)
@@ -1759,19 +1756,17 @@ bool InputController::syncHoverToVisiblePins(OverlayAppState& st) {
     const float pickRadius = m_lastPointerWasPad ? std::max(28.0f, baseR + 14.0f) : std::max(22.0f, baseR + 10.0f);
     const float raisedSideDip = m_lastPointerWasPad ? 36.0f : 30.0f;
     float hitDist = std::numeric_limits<float>::max();
-    MarkerRef picked = pickMapMarkerAt(st, st.mouseX, st.mouseY, pickRadius, raisedSideDip, 24.0f,
+    MarkerRef picked = pickMapMarkerAt(m_raisedSpot, st, st.mouseX, st.mouseY, pickRadius, raisedSideDip, 24.0f,
                                        st.hoveredMarker, nullptr, nullptr, nullptr, &hitDist);
     if (!st.menuOpen && m_lastPointerWasPad && m_hasAltPadProbe) {
         float altDist = std::numeric_limits<float>::max();
-        const MarkerRef altPicked = pickMapMarkerAt(st, m_altPadProbeX, m_altPadProbeY, pickRadius,
+        const MarkerRef altPicked = pickMapMarkerAt(m_raisedAlt, st, m_altPadProbeX, m_altPadProbeY, pickRadius,
                                                     raisedSideDip, 24.0f, st.hoveredMarker,
                                                     nullptr, nullptr, nullptr, &altDist);
         picked = chooseCloserHoverPick(picked, hitDist, altPicked, altDist);
     }
     if (picked == st.hoveredMarker) return false;
-    st.hoveredMarker = picked;
-    if (st.menuOpen) st.menuHoverPreview = picked.valid();
-    st.detailScroll = 0.0f;
+    st.setHovered(picked);
     return true;
 }
 
@@ -1788,11 +1783,7 @@ void InputController::onMouseMove(OverlayAppState& st, float x, float y) {
 
     if (st.nativeMap.active) {
         if (ptInRect(st.menuRect, x, y)) {
-            if (st.hoveredMarker.valid() || st.menuHoverPreview) {
-                st.hoveredMarker = {};
-                st.menuHoverPreview = false;
-                st.detailScroll = 0.0f;
-            }
+            st.setHovered({});
             return;
         }
         if (st.activeDetailMarker().valid() && ptInRect(st.detailRect, x, y)) {
@@ -1800,13 +1791,7 @@ void InputController::onMouseMove(OverlayAppState& st, float x, float y) {
         }
         const float baseR = st.estimateMapPinRadiusDip();
         const float pickRadius = std::max(22.0f, baseR + 10.0f);
-        MarkerRef picked = pickMapMarkerAt(st, x, y, pickRadius, 30.0f, 24.0f, st.hoveredMarker);
-        const bool wantPreview = picked.valid();
-        if (picked != st.hoveredMarker || st.menuHoverPreview != wantPreview) {
-            st.hoveredMarker = picked;
-            st.menuHoverPreview = wantPreview;
-            st.detailScroll = 0.0f;
-        }
+        st.setHovered(pickMapMarkerAt(m_raisedSpot, st, x, y, pickRadius, 30.0f, 24.0f, st.hoveredMarker));
     }
 }
 
@@ -1880,16 +1865,14 @@ void InputController::onLButtonDown(OverlayAppState& st, SharedBridge& bridge, c
     if (st.nativeMap.active) {
         if (st.mapMask.contains(x, y)) return;
         const float baseR = st.estimateMapPinRadiusDip();
-        MarkerRef picked = pickMapMarkerAt(st, x, y, std::max(22.0f, baseR + 10.0f), 30.0f, 24.0f, {});
+        MarkerRef picked = pickMapMarkerAt(m_raisedSpot, st, x, y, std::max(22.0f, baseR + 10.0f), 30.0f, 24.0f, {});
         if (picked.valid()) {
             st.pinnedMarker = picked;
-            st.menuHoverPreview = false;
             st.detailScroll = 0.0f;
             return;
         }
         if (st.pinnedMarker.valid()) {  // the empty map lets the pinned marker go first, then closes the menu
             st.pinnedMarker = {};
-            st.menuHoverPreview = false;
             st.detailScroll = 0.0f;
             return;
         }

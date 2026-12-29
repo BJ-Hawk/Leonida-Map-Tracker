@@ -440,7 +440,6 @@ void OverlayWindow::setMenuMode(bool open, bool refocusGame) {
         return;
     }
     m_state.menuOpen = open;
-    m_state.menuHoverPreview = false;
     m_state.searchFocused = false;
     m_state.leavePresetEditing();
     m_state.leaveNote(true);

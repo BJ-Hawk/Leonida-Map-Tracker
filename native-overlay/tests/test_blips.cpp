@@ -72,6 +72,7 @@ struct ArtApi {
     std::map<uint32_t, std::string> labels;
     size_t labelChanges = 0;
     uint32_t revision = 0;
+    uint32_t parent = ~0u;  // of the last style
     int sprites = 0, styles = 0;
     static int VISE_CALL attach(void* out, uint32_t size) {
         vise_gameui_api_v1 api{};
@@ -98,6 +99,7 @@ struct ArtApi {
         api.map_style_add = [](void* ctx, const vise_gameui_map_style_v1* in, uint32_t* key) {
             auto& a = *static_cast<ArtApi*>(ctx);
             CHECK(in->sprite == a.names.at(in->name));
+            a.parent = in->parent_style;
             *key = in->sprite + 512u;
             ++a.styles;
             return VISE_OK;
@@ -173,6 +175,7 @@ void checkNativeArtQueue() {
         families.push_back(family);
     }
     CHECK(bank.startCatalog(catalog) && bank.worldStyle());
+    CHECK(api.parent == 0);  // Game mode: with the safehouses, for the map's filters
     for (int i = 0; i < cells; ++i) {
         registered.push_back(bank.categoryArt(cellName(i)));
         CHECK(registered.back() && registered.back()->initial == 4);

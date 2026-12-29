@@ -70,8 +70,8 @@ int pickRaisedSpot(const NativeMapSnapshot& map, float viewW, float viewH, float
 // collection filtering are still checked against the current frame.
 class RaisedSpotCache {
 public:
-    bool matches(const OverlayAppState& st, float sideDip = 30.0f) const;
-    int pick(const OverlayAppState& st, float& height, float sideDip = 30.0f);
+    bool matches(const OverlayAppState& st, float sx, float sy, float sideDip = 30.0f) const;
+    int pick(const OverlayAppState& st, float sx, float sy, float& height, float sideDip = 30.0f);
 
 private:
     const OverlayAppState* m_owner = nullptr;
@@ -130,7 +130,7 @@ private:
                                    MarkerRef currentHover = {}, float* outDistDip = nullptr) const;
     MarkerRef pickLiveMapPinNear(const OverlayAppState& st, float sx, float sy, float radiusDip,
                                  MarkerRef currentHover = {}, float* outDistDip = nullptr) const;
-    MarkerRef pickMapMarkerAt(const OverlayAppState& st, float sx, float sy, float pinRadiusDip,
+    MarkerRef pickMapMarkerAt(RaisedSpotCache& raised, const OverlayAppState& st, float sx, float sy, float pinRadiusDip,
                               float raisedSideDip, float raisedMatchDip, MarkerRef currentHover,
                               float* outRaisedHeight = nullptr, float* outPinX = nullptr,
                               float* outPinY = nullptr, float* outHitDistDip = nullptr) const;
@@ -188,7 +188,8 @@ private:
     bool m_steeredLogged = false;
     bool m_padSelectorLogged = false;
     bool m_raisedLogged = false;
-    RaisedSpotCache m_raisedSpot;
+    RaisedSpotCache m_raisedSpot;  // under the pointer
+    RaisedSpotCache m_raisedAlt;   // under the controller's second probe, the view's centre
     POINT m_lastMouseScreen{};
     float m_lastTargetX = 0.0f;
     float m_lastTargetY = 0.0f;
