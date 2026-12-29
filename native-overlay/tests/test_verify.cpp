@@ -5795,6 +5795,27 @@ int main(int argc, char** argv) {
         tiltInput.onMouseMove(tiltSt, 1060.0f, 495.0f);  // true 3D projected spot: hovered!
         CHECK(tiltSt.hoveredMarker == (lmap::MarkerRef{lmap::MapSource::MapGenie, 0}));
 
+        // At the bottom of the sea: drawn at the surface, which is what the map shows, as the game does with
+        // its own blips (seen in game on Burg Facility 3, 30 m deep). Below the ground: on the ground.
+        lmap::Marker sunk = pin;
+        sunk.exact3d = true;
+        sunk.wz = -30.0f;
+        CHECK(std::fabs(tiltSt.resolveMarkerMapZ(sunk, 100.0, 0.0)) < 1e-4f);
+        tiltSt.nativeMap.heightGrid = grid;
+        CHECK(std::fabs(tiltSt.resolveMarkerMapZ(sunk, 10.0, 10.0) - 20.0f) < 1e-4f);
+        // The blips and the minimap follow the same rule
+        CHECK(std::fabs(tiltSt.resolveMarkerWorldZ(sunk, 10.0, 10.0, nullptr)) < 1e-4f);
+        CHECK(std::fabs(tiltSt.resolveMarkerWorldZ(sunk, 10.0, 10.0, grid.get()) - 20.0f) < 1e-4f);
+        sunk.wz = 90.0f;
+        CHECK(std::fabs(tiltSt.resolveMarkerWorldZ(sunk, 10.0, 10.0, grid.get()) - 90.0f) < 1e-4f);
+        CHECK(std::fabs(tiltSt.resolveMarkerMapZ(sunk, 10.0, 10.0) - 90.0f) < 1e-4f);
+        tiltSt.gameBlipSpots = {{10.0, 10.0}};
+        tiltSt.gameBlipSpotZs = {-30.0f};
+        CHECK(std::fabs(tiltSt.gameBlipSpotZ(0) - 20.0) < 1e-4);
+        tiltSt.gameBlipSpots.clear();
+        tiltSt.gameBlipSpotZs.clear();
+        tiltSt.nativeMap.heightGrid.reset();
+
         // 4. underGameBlip + offsetWx/offsetWy + setGamePins(gameBlipSpotZs) + pickRaisedSpot(baseZs) + MinimapTarget wz parity
         tiltSt.cfg.offsetWx = 25.0;
         tiltSt.cfg.offsetWy = -15.0;
@@ -5837,11 +5858,11 @@ int main(int argc, char** argv) {
         CHECK(std::fabs(ds.markers[0].wx - expectWx) < 1e-4 && std::fabs(ds.markers[0].wy - expectWy) < 1e-4);
         CHECK(std::fabs(ds.markers[1].wx - (-512.345)) < 1e-6 && std::fabs(ds.markers[1].wy - 234.567) < 1e-6);
 
-        // MinimapTarget wz uses exact3d seafloor (-92.5 m) even when liveGrid says 20.0 m
+        // MinimapTarget wz of an exact3d seafloor marker (-92.5 m): the surface the map shows (20.0 m here)
         lmap::SharedBridge::MinimapTarget mtExact;
         mtExact.wx = 10.0; mtExact.wy = 10.0;
         mtExact.wz = tiltSt.resolveMarkerWorldZ(ds.markers[1], mtExact.wx, mtExact.wy, grid.get(), 0.0f, &mtExact.hasWz);
-        CHECK(mtExact.hasWz && std::fabs(mtExact.wz - (-92.5f)) < 1e-4f);
+        CHECK(mtExact.hasWz && std::fabs(mtExact.wz - 20.0f) < 1e-4f);
 
         // Skyscraper blip lifted +240 m above a low-floor exact3d pin (baseZ=5 -> Z=245 -> sy = 540 - 0 - 0.5*245 = 417.5; sx = 960 + 100 = 1060)
         std::vector<std::pair<double, double>> tallSpots = {{100.0, 0.0}};

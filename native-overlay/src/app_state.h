@@ -375,7 +375,8 @@ struct OverlayAppState {
         if (nativePauseMap() || nativeMap.inInterior) return nativeMap.zPlane;
         if (nativeMap.hasFlatZ && std::isfinite(nativeMap.flatZ)) return nativeMap.flatZ;
         const auto i = static_cast<size_t>(spot);
-        return i < gameBlipSpotZs.size() && std::isfinite(gameBlipSpotZs[i]) ? gameBlipSpotZs[i] : nativeMap.zPlane;
+        if (i >= gameBlipSpotZs.size() || !std::isfinite(gameBlipSpotZs[i])) return nativeMap.zPlane;
+        return aboveMapSurface(gameBlipSpotZs[i], gameBlipSpots[i].first, gameBlipSpots[i].second);
     }
     bool projectPausePin(const Marker& m, float& sx, float& sy) const {
         double wx = 0.0, wy = 0.0;
@@ -657,15 +658,32 @@ struct OverlayAppState {
         wy += cfg.offsetWy;
     }
 
+    // The map shows the sea's surface and the ground, not what is below: a pin projected at the bottom
+    // of the sea would be drawn away from its place once the map is tilted and zoomed in.
+    float aboveMapSurface(float z, double wx, double wy) const {
+        return aboveSurface(z, wx, wy, nativeMap.heightGrid.get());
+    }
+    static float aboveSurface(float z, double wx, double wy, const MapHeightGrid* grid) {
+        float ground = 0.0f;
+        return trySampleLiveTerrainZ(grid, wx, wy, ground) ? std::max({z, ground, 0.0f}) : std::max(z, 0.0f);
+    }
+
     float resolveMarkerMapZ(const Marker& m, double wx, double wy, bool* outKnown = nullptr) const {
-        return resolveMarkerElevation(m, data.vague(m), wx, wy,
-                                      nativeMap.heightGrid.get(), nativeMap.inInterior,
-                                      nativeMap.hasFlatZ, nativeMap.flatZ, nativeMap.zPlane, outKnown);
+        const float z = resolveMarkerElevation(m, data.vague(m), wx, wy,
+                                               nativeMap.heightGrid.get(), nativeMap.inInterior,
+                                               nativeMap.hasFlatZ, nativeMap.flatZ, nativeMap.zPlane, outKnown);
+        if (nativeMap.inInterior || (nativeMap.hasFlatZ && std::isfinite(nativeMap.flatZ))) return z;
+        return aboveMapSurface(z, wx, wy);
     }
 
     float resolveMarkerWorldZ(const Marker& m, double wx, double wy, const MapHeightGrid* liveGrid,
                               float fallbackZ = 0.0f, bool* outKnown = nullptr) const {
-        return resolveMarkerElevation(m, data.vague(m), wx, wy, liveGrid, false, false, 0.0f, fallbackZ, outKnown);
+        bool known = false;
+        const float z = resolveMarkerElevation(m, data.vague(m), wx, wy, liveGrid, false, false, 0.0f, fallbackZ, &known);
+        if (outKnown) *outKnown = known;
+        // The game draws a blip of the minimap at its own height on the paused map as well: at the bottom of
+        // the sea, it would be away from its place
+        return known ? aboveSurface(z, wx, wy, liveGrid) : z;
     }
 
     void markerWorldPos3D(const Marker& m, double& wx, double& wy, float& wz) const {
