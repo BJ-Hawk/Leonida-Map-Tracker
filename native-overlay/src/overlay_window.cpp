@@ -560,6 +560,7 @@ void OverlayWindow::threadMain() {
     vh::log("Game sync: %zu known items, %zu learnt by position, %s", gameItems.items().size(),
             learnedItems.size(), m_state.cfg.gameSync ? "enabled" : "disabled in settings");
     m_surveys.init(m_state, gameItems);
+    vh::log("Cards: %zu pictures delivered with the mod", m_state.loadShippedPhotos());
     std::vector<RuntimeRefineTarget> refineCatalog;
     if (hasGameItems) {
         refineCatalog.reserve(1900);

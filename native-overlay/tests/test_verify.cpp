@@ -7102,6 +7102,48 @@ int main(int argc, char** argv) {
             draw();
             CHECK(!has(BTN_PHOTO_DELETE) && !has(BTN_PLACE_HERE) && !has(BTN_PLACE_ORIGINAL) && has(BTN_NOTE_EDIT));
             const float plain = st.detailRect.bottom - st.detailRect.top;
+            {
+                // The picture delivered with the mod: shown while the player has none, never his to delete
+                CHECK(st.loadShippedPhotos() == 0);
+                const auto folder = st.baseDir / "data" / "photos";
+                std::filesystem::create_directories(folder);
+                std::filesystem::copy_file(assetsDir / "data" / "photos" / "1097923.jpg", folder / "1097923.jpg");
+                CHECK(st.loadShippedPhotos() == 1 && drawPhoto());
+                CHECK(st.card.shipped && st.card.photos.size() == 1 && st.detailRect.bottom - st.detailRect.top > plain + 60.0f);
+                CHECK(!has(BTN_PHOTO_DELETE) && !has(BTN_PHOTO_MAIN) && !has(BTN_PHOTO_NEXT) && has(BTN_NOTE_EDIT));
+                saveShot(d2dCtx.Get(), rt.Get(), "fiche-photo-livree");
+                SurveyIndex none = st.surveys;
+                SurveyRecord own;
+                own.id = "own"; own.marker = key; own.link = MarkerLink::Near; own.photos = {"own-0.jpg"};
+                const auto ownFile = st.baseDir / "releves" / "photos" / "own-0.jpg";
+                std::filesystem::copy_file(folder / "1097923.jpg", ownFile);
+                st.surveys.add(own);
+                CHECK(drawPhoto());
+                CHECK(!st.card.shipped && st.card.photos == std::vector<std::string>{"own-0.jpg"} && has(BTN_PHOTO_DELETE));  // his own first
+                st.badPhotos.insert("own-0.jpg");  // his own gone: the one delivered again
+                CHECK(drawPhoto() && st.card.shipped && !has(BTN_PHOTO_DELETE));
+                std::filesystem::remove(ownFile);
+                st.surveys = none;
+                st.badPhotos.clear();
+                st.searchDirty = true;
+                st.data.searchCircleM = 200;  // its place still to be found: no picture
+                draw();
+                CHECK(!has(BTN_PHOTO_NEXT) && std::fabs(st.detailRect.bottom - st.detailRect.top) < plain + 60.0f);
+                st.data.searchCircleM = circleBefore;
+                std::filesystem::remove_all(folder);
+                CHECK(st.loadShippedPhotos() == 0);
+                draw();
+                CHECK(!st.card.shipped && st.card.photos.empty());
+                // Every one in the mod is a marker's, and can be read
+                size_t shipped = 0;
+                for (const auto& f : std::filesystem::directory_iterator(assetsDir / "data" / "photos")) {
+                    Picture p;
+                    CHECK(st.data.refOf("mg:" + f.path().stem().string()).valid());
+                    CHECK(decodePhoto(f.path(), 780, p) && p.w == 768 && p.h == 432);
+                    ++shipped;
+                }
+                CHECK(shipped >= 36);
+            }
             SurveyRecord r;
             r.id = "a"; r.marker = key; r.link = MarkerLink::Near; r.x = origin.wx + 12.0; r.y = origin.wy; r.z = 5.0;
             for (int i = 0; i < 3; ++i) {

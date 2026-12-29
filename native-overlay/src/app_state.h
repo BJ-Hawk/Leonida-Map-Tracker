@@ -236,15 +236,39 @@ struct OverlayAppState {
         std::vector<std::string> photos;
         int index = 0;
         std::string deleteArmed;  // the picture the button was pressed for once
+        bool shipped = false;     // the mod's own picture (data/photos): not the player's to delete
     };
     Card card;
     std::unordered_set<std::string> badPhotos;  // gone or damaged: not shown again this session
     std::string photoToDelete;  // asked by the card, done by SurveyDesk
+    std::unordered_set<std::string> shippedPhotos;  // data/photos/<MapGenie id>.jpg (scripts/make_card_photos.py)
+    size_t loadShippedPhotos() {
+        shippedPhotos.clear();
+#ifdef _MSC_VER  // PengVIn: pictures cannot be read there (decodePhoto), an empty frame would show
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(baseDir / "data" / "photos", ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() == ".jpg") shippedPhotos.insert(it->path().filename().string());
+        }
+#endif
+        return shippedPhotos.size();
+    }
+    std::filesystem::path cardPhotoFile(const std::string& name) const {
+        return card.shipped ? baseDir / "data" / "photos" / name : baseDir / "releves" / "photos" / name;
+    }
     void refreshCard(const Marker& m) {
-        if (card.key != m.progressKey) card = Card{m.progressKey, {}, 0, {}};
+        if (card.key != m.progressKey) card = Card{m.progressKey, {}, 0, {}, false};
         const MarkerEdit* e = edits.find(m.progressKey);
         card.photos = surveys.photos(m.progressKey, e ? e->mainPhoto : std::string{});
         std::erase_if(card.photos, [this](const std::string& p) { return badPhotos.count(p) != 0; });
+        // The player has none: the one delivered with the mod
+        card.shipped = false;
+        if (card.photos.empty() && m.source == MapSource::MapGenie) {
+            const std::string name = std::to_string(m.id) + ".jpg";
+            if (shippedPhotos.count(name) != 0 && badPhotos.count(name) == 0) {
+                card.photos.push_back(name);
+                card.shipped = true;
+            }
+        }
         card.index = std::clamp(card.index, 0, std::max(0, static_cast<int>(card.photos.size()) - 1));
         if (card.photos.empty() || card.photos[static_cast<size_t>(card.index)] != card.deleteArmed) card.deleteArmed.clear();
     }
