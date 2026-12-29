@@ -963,8 +963,11 @@ void scriptLoop() {
                 settleFinds(scanFinds, true);
                 for (auto& counter : counters) {
                     int known = 0;
+                    bool everyIdFound = true;
                     for (size_t i = 0; i < scanHashes.size(); ++i) {
-                        if (scanReported[i] && scanCategory[i] == counter.category) ++known;
+                        if (scanCategory[i] != counter.category) continue;
+                        if (scanReported[i]) ++known;
+                        else everyIdFound = false;
                     }
                     const int found = vh::invoke<int>(ID_COLLECTABLE_CATEGORY_GET_NUM_FOUND,
                                                       static_cast<uint64_t>(counter.category), static_cast<uint64_t>(0));
@@ -980,7 +983,8 @@ void scriptLoop() {
                                 break;
                             }
                         }
-                        if (total > 0 && found == total && otherCategoriesDone) {
+                        // The game counts a thing found twice as two finds: its known ids must all be found as well
+                        if (total > 0 && found >= total && everyIdFound && otherCategoriesDone) {
                             counter.completeSent = true;
                             pushFoundOnce(counter.category);
                             vh::log("Game sync: category %08X (%s) complete (%d/%d), its %d markers ticked",

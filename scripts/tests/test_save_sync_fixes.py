@@ -60,8 +60,8 @@ class SaveSyncDataFixesTest(unittest.TestCase):
         for obsolete in ("cat_37aacdeb", "cat_391aba4a", "cat_3cd75889", "cat_55f2b609"):
             self.assertNotIn(obsolete, self.pools)
 
-    def test_all_11_named_magazines_and_identified_books_mapped(self):
-        """All 11 named magazines and 5 identified books must be in game_items.txt and collectable_categories.txt."""
+    def test_magazines_by_position_and_identified_books_mapped(self):
+        """The 11 magazines (the game answers 0 found for them) go by position; the identified books by their id."""
         _, item_cat = build.read_categories(ROOT / "scripts/data/collectable_categories.txt")
         topics = (
             "cars", "conspiracy", "fishing", "fitness", "guns", "prepper",
@@ -72,22 +72,14 @@ class SaveSyncDataFixesTest(unittest.TestCase):
             self.assertIn(f"{h:08X}", item_cat, f"collectiblemagazine{topic} missing from collectable_categories.txt")
             self.assertEqual(item_cat[f"{h:08X}"], "F00DFD81")
             self.assertIn(h, self.items, f"collectiblemagazine{topic} missing from game_items.txt")
+            self.assertEqual(self.items.get(h), ["p", "reading"])
 
         # Single-marker reading items are exact 'c'
-        self.assertEqual(self.items.get(joaat("collectiblemagazinemaleporno")), ["c", "mg:1091838"])  # Manly Gaze
         self.assertEqual(self.items.get(0x970DEBE3), ["c", "mg:1101561"])  # Orca - A Whole Different Animal
         self.assertEqual(self.items.get(0x5FF750E5), ["c", "mg:1102851"])  # Lights, Camera, Affirmative Action
 
-        # Multi-spawn magazines & identified books are 1-member sets ticking all spawn markers of that title
+        # Multi-spawn identified books are 1-member sets ticking all spawn markers of that title
         for h, expected_count in (
-            (joaat("collectiblemagazinecars"), 4),          # Drive Shaft 1..3 + DriveShaft
-            (joaat("collectiblemagazinefishing"), 4),       # Off the Hook 1..4
-            (joaat("collectiblemagazinefitness"), 4),       # Body Copy 1..4
-            (joaat("collectiblemagazineguns"), 4),          # Trigger Happy 1..4
-            (joaat("collectiblemagazinewealth"), 3),        # High Rollerz 1..3
-            (joaat("collectiblemagazinesuperrich"), 4),     # Peche 1..4
-            (joaat("collectiblemagazinespanishgossip"), 4), # Bombazo 1..4
-            (joaat("collectiblemagazinefemaleporno"), 3),   # Endowed 1..3
             (0x01832C64, 3),                                # Ashes of Glory 1..3
             (0xF23C4E7E, 2),                                # Lethal by Design 1..2
             (0x71722012, 4),                                # Dicked Down in Deep Space 1..4
@@ -97,12 +89,9 @@ class SaveSyncDataFixesTest(unittest.TestCase):
             self.assertEqual(entry[0], "s", f"0x{h:08X} expected kind 's', got {entry}")
             self.assertEqual(len(self.sets.get(entry[1], [])), expected_count, f"Set {entry[1]} wrong marker count")
 
-        # Conspiracy + Prepper share a dedicated 5-marker sub-pool (11:59 x2 + Foiled x3)
-        c_entry = self.items.get(joaat("collectiblemagazineconspiracy"))
-        p_entry = self.items.get(joaat("collectiblemagazineprepper"))
-        self.assertEqual(c_entry, ["p", "reading_conspiracy_prepper"])
-        self.assertEqual(p_entry, ["p", "reading_conspiracy_prepper"])
-        self.assertEqual(len(self.pools.get("reading_conspiracy_prepper", [])), 5)
+        # The magazines' markers are in the reading pool
+        self.assertIn("mg:1091832", self.pools.get("reading", []))  # Drive Shaft 2
+        self.assertNotIn("reading_conspiracy_prepper", self.pools)
 
     def test_hideout_watches_and_sniper_playlist_linked(self):
         """All 8 gang hideout luxury watches and 2 surveyed Unique Playlists map to exact 'c' markers."""

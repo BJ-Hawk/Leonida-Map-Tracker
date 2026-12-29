@@ -368,10 +368,12 @@ def _markers_for_titles(by_base, titles):
 
 
 def reading_lines(mapgenie):
-    """Named magazines and identified books in Magazine, Book, or Comic (category F00DFD81).
-    Single-marker titles become exact 'c' items; multi-location titles become 1-member sets 's' because
-    picking up any copy marks that title found in UniqueCollectibles; conspiracy/prepper share a 5-marker
-    position pool (ticked by position during play, or all 5 together once both topics are found)."""
+    """Identified books and magazines in Magazine, Book, or Comic (category F00DFD81).
+    Books: single-marker titles become exact 'c' items; multi-location titles become 1-member sets 's' because
+    picking up any copy marks that title found in UniqueCollectibles.
+    Magazines: the game knows the 11 collectiblemagazine<topic> ids but answers 0 found for them, even while the
+    count of their category holds finds no id explains (asked in game, 29 December 2026). They stay in the 'reading'
+    position pool: ticked where the player picks one up, never unticked by a resync."""
     categories = {c["id"]: c["name"] for g in mapgenie["groups"] for c in g["categories"]}
     by_base = collections.defaultdict(list)
     for m in mapgenie["markers"]:
@@ -379,24 +381,10 @@ def reading_lines(mapgenie):
             by_base[re.sub(r"\s+\d+$", "", m["title"])].append(m)
 
     out, claimed_markers, claimed_hashes = [], set(), set()
-    for topic, titles in sorted(MAGAZINE_TITLES.items()):
-        _emit_reading_group(
-            joaat("collectiblemagazine" + topic),
-            "mag_" + topic,
-            _markers_for_titles(by_base, titles),
-            out,
-            claimed_hashes,
-            claimed_markers,
-        )
-
-    cp_markers = _markers_for_titles(by_base, CONSPIRACY_PREPPER_TITLES)
-    if cp_markers:
-        for topic in CONSPIRACY_PREPPER_TOPICS:
-            h = joaat("collectiblemagazine" + topic)
-            claimed_hashes.add(h)
-            out.append("%08X p reading_conspiracy_prepper" % h)
-        claimed_markers.update(m["id"] for m in cp_markers)
-        out += ["@ reading_conspiracy_prepper mg:%d" % m["id"] for m in cp_markers]
+    for topic in sorted(MAGAZINE_TITLES) + list(CONSPIRACY_PREPPER_TOPICS):
+        h = joaat("collectiblemagazine" + topic)
+        claimed_hashes.add(h)
+        out.append("%08X p reading" % h)
 
     for h, titles in sorted(BOOK_TITLES.items()):
         _emit_reading_group(

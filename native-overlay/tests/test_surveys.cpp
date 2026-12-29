@@ -1025,8 +1025,7 @@ int testGamerskyFold(const std::filesystem::path& assets) {
 }
 
 int testSaveSyncRegressions(const std::filesystem::path& assets) {
-    // 1. 100%-complete position pools whose game hash count differs from marker count (18 meditation stats -> 11 markers,
-    //    2 conspiracy+prepper magazines -> 5 markers)
+    // 1. 100%-complete position pools whose game hash count differs from marker count (18 meditation stats -> 11 markers)
     GameItemMap items;
     CHECK(items.load(assets / "data" / "game_items.txt"));
     std::vector<uint32_t> meditationHashes;
@@ -1038,16 +1037,20 @@ int testSaveSyncRegressions(const std::filesystem::path& assets) {
     std::vector<std::string> resolved;
     resolver.resolve(items, meditationHashes, resolved);
     CHECK(resolved.size() == 11 && resolved == *items.pool("meditation"));
-    resolved.clear();
-    resolver.resolve(items, {joaat("collectiblemagazineconspiracy")}, resolved);
-    CHECK(resolved.empty());
-    resolver.resolve(items, {joaat("collectiblemagazineprepper")}, resolved);
-    CHECK(resolved.size() == 5 && resolved == *items.pool("reading_conspiracy_prepper"));
+    // The game answers 0 found for the magazines' ids: never unticked for it, ticked where one is picked up
+    for (const char* topic : {"cars", "conspiracy", "fishing", "fitness", "guns", "prepper", "superrich", "wealth",
+                              "maleporno", "femaleporno", "spanishgossip"}) {
+        const uint32_t id = joaat(std::string("collectiblemagazine") + topic);
+        CHECK(items.find(id) && items.find(id)->kind == 'p' && items.find(id)->progressKey == "reading");
+        CHECK(resyncUnticks(items, {}, {id}, nullptr, {}).empty());
+    }
+    const auto* reading = items.pool("reading");
+    CHECK(reading && std::find(reading->begin(), reading->end(), "mg:1091832") != reading->end());  // Drive Shaft 2
 
-    // 2. Named multi-spawn magazines, Wyman completed cars, and Arcade cabinet games resolve as 1-member sets
+    // 2. Books with several markers, Wyman completed cars, and Arcade cabinet games resolve as 1-member sets
     resolved.clear();
-    resolver.resolve(items, {joaat("collectiblemagazinecars")}, resolved);
-    CHECK(resolved.size() == 4);
+    resolver.resolve(items, {0x01832C64u}, resolved);  // Ashes of Glory
+    CHECK(resolved.size() == 3);
     resolved.clear();
     resolver.resolve(items, {joaat("wymantransgressorvehicle")}, resolved);
     CHECK(resolved.size() == 3);

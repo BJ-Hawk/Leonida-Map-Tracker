@@ -3060,7 +3060,7 @@ int main(int argc, char** argv) {
             // a counter reported without a position is tested below)
             const lmap::GameItem* reading = items.find(0xF00DFD81u);
             CHECK(reading != nullptr && reading->kind == 'n' && reading->progressKey == "reading");
-            CHECK(items.pool("reading") != nullptr && items.pool("reading")->size() == 13);
+            CHECK(items.pool("reading") != nullptr && items.pool("reading")->size() == 49);
             // Minimap icon rules: a category rule wins over its group's rule
             lmap::MinimapIconRules iconRules;
             CHECK(iconRules.load(assetsDir / "data" / "minimap_icons.txt"));
@@ -5621,10 +5621,10 @@ int main(int argc, char** argv) {
         std::printf("[PASS] Map cursor of the game: read from its place, on a still map too\n");
     }
 
-    // Save-sync: F00DFD81 reading sub-pool inclusion, shipped b/M/F rules, multi-signal resyncUnticks,
+    // Save-sync: F00DFD81 reading pool, shipped b/M/F rules, multi-signal resyncUnticks,
     // and SEH-guarded Cooldowns.FamilyCooldowns SwissTable reader
     {
-        // 1. F00DFD81 (reading) categoryPoolKeys includes reading_conspiracy_prepper (fixes Foiled 2 mg:1091840 @ (-1502, 2989))
+        // 1. F00DFD81 (reading) categoryPoolKeys holds the magazines: Foiled 2, mg:1091840 @ (-1502, 2989)
         lmap::GameItemMap shippedItems;
         CHECK(shippedItems.load(assetsDir / "data" / "game_items.txt"));
         const auto readingMerged = shippedItems.categoryPoolKeys("reading");
@@ -5635,7 +5635,7 @@ int main(int argc, char** argv) {
         double foiledDist = 0.0;
         const std::string foiledHit = checkStore.nearestUncollectedKey(readingMerged, -1502.0, 2989.0, 60.0, &foiledDist);
         CHECK(foiledHit == "mg:1091840" && foiledDist < 5.0);
-        // Completing F00DFD81 ('n' reading) completes both reading and reading_conspiracy_prepper
+        // Completing F00DFD81 ('n' reading) completes the magazines too
         lmap::GameSyncResolver catRes;
         std::vector<std::string> catDoneKeys;
         catRes.resolve(shippedItems, {0xF00DFD81u}, catDoneKeys);
@@ -5732,7 +5732,7 @@ int main(int argc, char** argv) {
             VirtualFree(grpMem, 0, MEM_RELEASE);
             VirtualFree(img, 0, MEM_RELEASE);
         }
-        std::printf("[PASS] F00DFD81 reading sub-pool, b/M/F Stranger sync, and SEH FamilyCooldowns verified\n");
+        std::printf("[PASS] F00DFD81 reading pool, b/M/F Stranger sync, and SEH FamilyCooldowns verified\n");
     }
 
     {

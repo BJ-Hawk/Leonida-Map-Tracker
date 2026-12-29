@@ -479,7 +479,7 @@ def main():
         parts = rline.split()
         if parts[0] not in ("=", "@", "+") and parts[1] == "c":
             seen_keys.add(parts[2])
-    per_category["magazines and books, named/titled"] = len(claimed_reading_hashes)
+    per_category["magazines and books, by their id"] = len(claimed_reading_hashes)
     # The four doubloon finds of the Nuestra Señora del Ocio wreck: unnamed, so all or nothing,
     # like Kenton's other wrecks.
     ocio_ids = [item_hash for item_hash, name in collectibles if name.startswith("Ocio doubloons #")]
