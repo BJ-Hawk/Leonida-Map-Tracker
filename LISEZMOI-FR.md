@@ -97,6 +97,11 @@ Les mesures et une grande partie du travail viennent de [Mathieux83](https://git
 - **Guide** : pages `Minimap`, `MinimapSize`, `MinimapBlips` (les deux dernières selon la réponse) ; `minimap_asked` absent → ces pages seules, une fois (`startSetupMinimap`).
 - **Réglages du fichier seulement** : `minimap_sway` (décalage pour une rotation à fond, en hauteurs d'écran, `-0.0188 0.007` ; `0 0` le coupe), `minimap_anchor` (place de la flèche dans le cadre, `0.5 0.755`), `minimap_icon_scale` (taille des icônes du mod sur la mini-carte, 0,4 à 2, `0.78`), `menu_opacity` (opacité du menu, 0,4 à 1, `0.94`).
 
+### Photos livrées avec le mod
+
+- `data\photos\<numéro MapGenie>.jpg`, 768 × 432, fabriquées par `scripts/make_card_photos.py` à partir de photos prises en jeu par les relevés. Jamais d'image de MapGenie ni de Gamersky.
+- `OverlayAppState::refreshCard` : la photo livrée ne sert que si le joueur n'en a pas (`card.shipped`) ; elle ne peut être ni supprimée ni choisie comme principale.
+
 ### Positions et altitudes des marqueurs (pull request 38)
 
 - `wz` : altitude ; `exact3d` : position et altitude lues dans les fichiers du jeu. Vérifié sur neuf cartes à collectionner relevées en jeu : 3 à 8 m d'écart avant, 0,4 à 1,4 m après.
