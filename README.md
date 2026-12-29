@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <sub>Le mod en 9 langues / <i>The mod in 9 languages</i></sub><br>
-  <a href="#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <a href="README-ES.md"><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</a> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <a href="README-ZH.md"><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</a>
+  <sub>Le mod en 10 langues / <i>The mod in 10 languages</i></sub><br>
+  <a href="#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <a href="README-ES.md"><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</a> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <a href="README-ZH.md"><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</a> · <span title="العربية">العربية</span>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <sub>Version 1.49 · build du jeu / game build <code>1794606036</code> · VODKA + ViceHook ou/or VISE · par / by <b>Dimouch-Mod</b><br>
+  <sub>Version 1.50 · build du jeu / game build <code>1794606036</code> · VODKA + ViceHook ou/or VISE · par / by <b>Dimouch-Mod</b><br>
   Version dérivée, non officielle, de LeonidaInteractiveMap 1.0.0 (<a href="#licences-and-credits">crédits</a>) · <i>Unofficial derivative, not maintained by the original authors</i></sub>
 </p>
 
@@ -48,7 +48,7 @@ Un plugin `.asi` qui pose les objets à collectionner et les points d'intérêt 
 - 🧭 **Itinéraire et tournée** : le GPS du jeu vers l'objet le plus proche, ou une tournée des 10 plus proches, un arrêt après l'autre.
 - 🎮 **Menu à la manette en jeu** (R3 + ↓) : itinéraire, tournée, téléportation, catégories et affichage, sans lâcher la manette.
 - 🙈 **Cercle de recherche** : sans rien dévoiler, chaque objet manquant n'est montré que dans un cercle de 25 à 150 m.
-- 🌍 **Français, anglais, allemand, russe, chinois**, menus et fiches aussi en **espagnol, portugais du Brésil, italien et polonais** (traduction automatique, à relire), et [votre langue](TRADUIRE.md) si vous voulez l'ajouter.
+- 🌍 **Français, anglais, allemand, russe, chinois, arabe**, menus et fiches aussi en **espagnol, portugais du Brésil, italien et polonais** (traduction automatique, à relire), et [votre langue](TRADUIRE.md) si vous voulez l'ajouter.
 
 **Aller à** : [Installation](#installation) · [Raccourcis](#raccourcis) · [Fonctionnalités](#fonctionnalités) · [Ce qui se coche tout seul](#ce-qui-se-coche-tout-seul) · [Problèmes connus](#problèmes-connus)
 
@@ -85,7 +85,7 @@ Un plugin `.asi` qui pose les objets à collectionner et les points d'intérêt 
 <summary><b>Mise à jour, vérification, désinstallation, VISE</b></summary>
 
 - **Avec VISE** (conseillé) : copier les mêmes éléments dans le dossier `plugins` au lieu de `mods`. Le journal est alors `vise.log`, à côté de `vodka.exe`, où les lignes du mod commencent par `[ViceHook] [LeonidaMap]`. Testé avec VISE 0.9.1.
-- **Vérifier que ça marche** : `mods\ViceHook.log` doit contenir une ligne `Initializing LeonidaNativeMap v1.49`.
+- **Vérifier que ça marche** : `mods\ViceHook.log` doit contenir une ligne `Initializing LeonidaNativeMap v1.50`.
 - **Mise à jour** : jeu fermé, remplacer `LeonidaNativeMap.asi` et les dossiers `data` et `icons` (une langue ajoutée par vous et pas encore intégrée au mod est à recopier ensuite dans `data\lang`). Garder `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` et `learned_items.txt` : ce sont vos réglages, vos filtres et préréglages, votre progression et les correspondances apprises en jeu.
 - **Un seul mod de carte à la fois** : si `LeonidaMap.asi` (édition d'origine) est dans `mods`, le retirer. Même chose pour une ancienne copie du mod gardée sous un autre nom en `.asi` : elle serait lancée aussi.
 - **Votre progression** est dans `LeonidaMap\progress.json`, avec une copie de secours à côté (`progress.json.bak`). Pour repartir de zéro, supprimer les deux, jeu fermé. Le dossier `LeonidaMap\backups` garde en plus une copie par jour de jeu (les cinq dernières) : pour revenir à l'une d'elles, **Réglages > Synchronisation avec le jeu > Restaurer ma progression** (deux clics sur la copie). La progression remplacée reste dans cette liste. À la main, jeu fermé : copier la copie à la place de `progress.json`.
@@ -118,7 +118,7 @@ Un plugin `.asi` qui pose les objets à collectionner et les points d'intérêt 
 - **Fiche détaillée** au survol d'une icône : titre, emplacement expliqué en français (3 155 descriptions traduites), distance, et si l'objet est déjà collecté.
 - **À la souris comme à la manette** : la fiche s'ouvre aussi quand le sélecteur de la manette passe sur une icône ; **maintenir Y/△** la marque trouvée, **maintenir X/□** y téléporte (loin des icônes du jeu, X pose aussi un repère du jeu : un appui court sur X le retire).
 - **Guide de configuration** à la première ouverture de la carte : langue, marqueurs, premier filtre, mini-carte, son… Il se rouvre depuis les réglages.
-- **Menu** (touche `N`) : filtres par catégorie, recherche, réglages, langue (français, anglais, allemand, russe, chinois ; menus aussi en espagnol, portugais du Brésil, italien et polonais). Vos filtres sont **gardés d'une partie à l'autre**.
+- **Menu** (touche `N`) : filtres par catégorie, recherche, réglages, langue (français, anglais, allemand, russe, chinois, arabe ; menus aussi en espagnol, portugais du Brésil, italien et polonais). Vos filtres sont **gardés d'une partie à l'autre**.
 - **Vos préréglages de filtres** : enregistrez jusqu'à 8 sélections sous un nom (« Cartes », « Braquages »…) avec `+` dans l'onglet Filtres, et passez de l'une à l'autre d'un clic.
 - **Traductions ouvertes** : chaque langue est un simple fichier texte. Vous pouvez ajouter la vôtre, avec l'aide d'une IA, et la proposer : voir [TRADUIRE.md](TRADUIRE.md).
 - **Téléportation** vers un point (touche `G`), au sol ou à la surface de l'eau, avec retour au départ si aucun sol n'est trouvé, et **marquage manuel** (touche `C`).
@@ -133,6 +133,7 @@ Un plugin `.asi` qui pose les objets à collectionner et les points d'intérêt 
 - **Tout reste sur votre PC**, dans `LeonidaMap\releves` : rien n'est envoyé. 1 Go de photos au plus. Les photos demandent Windows 11 ; sous Windows 10 et PengVIn, seules les positions sont notées.
 - **Partagez vos photos** : le bouton « Partager » de la fiche en prépare une copie, que vous pouvez proposer pour le mod. [Comment faire](PHOTOS.md).
 - **Votre note** : « Modifier la note », dans la fiche, réécrit son texte, relevés allumés ou non.
+- **Des photos livrées avec le mod** : 36 fiches montrent déjà l'endroit. Votre propre photo passe avant.
 
 #### 🧭 Itinéraire et tournée
 - **Itinéraire** (`U`) : en jeu, le mod pose la destination du jeu, avec son trajet GPS, sur l'objet non trouvé le plus proche de vos filtres ; sur la carte, sur le point survolé. Dès que l'objet est trouvé, la destination passe au plus proche restant de sa catégorie. Avec VISE 0.9.8 ou plus récent, l'itinéraire et la tournée ont leur propre tracé, comme celui d'une mission : votre destination reste la vôtre, et les deux s'affichent côte à côte (`route_slot=0` dans le `.ini` : comme avant).
@@ -290,7 +291,7 @@ Tout se règle dans le menu (`N`, onglet Réglages). Les réglages sont enregist
 
 | Réglage du menu | Clé du fichier | Valeurs |
 |---|---|---|
-| Langue de l'interface | `ui_language` | `fr`, `en`, `de`, `ru`, `zh`, `es`, `pt-BR`, `it`, `pl` |
+| Langue de l'interface | `ui_language` | `fr`, `en`, `de`, `ru`, `zh`, `es`, `pt-BR`, `it`, `pl`, `ar` |
 | Thème des icônes et du menu | `icon_style` | `neon` (par défaut), `arcade`, `stickers`, `ember` |
 | Icônes | `icon_set` | `theme` (par défaut), `game`, `dots`, `dark` |
 | Suivi de collecte sur la carte | `show_tracker` | `1` / `0` |
@@ -393,7 +394,7 @@ A `.asi` plugin that puts collectibles and points of interest **on the game's ow
 - 🎮 **Controller menu while playing** (R3 + ↓): route, tour, teleport, categories and display, without letting go of the controller.
 - 🏙️ **Progress by district**: 29 districts, how far along each one is, and a tour of what is left in it.
 - 🙈 **Search circle**: no spoilers, each missing item is only shown in a circle of 25 to 150 m.
-- 🌍 **English, French, German, Russian, Chinese**, menus and marker cards also in **Spanish, Brazilian Portuguese, Italian and Polish** (machine translation, proofreading welcome), and [your language](TRADUIRE.md#translating-leonida-map-tracker) if you want to add it: each one is a plain text file.
+- 🌍 **English, French, German, Russian, Chinese, Arabic**, menus and marker cards also in **Spanish, Brazilian Portuguese, Italian and Polish** (machine translation, proofreading welcome), and [your language](TRADUIRE.md#translating-leonida-map-tracker) if you want to add it: each one is a plain text file.
 
 **Jump to**: [Installation](#installation-1) · [Keys](#keys) · [Features](#features) · [What gets ticked automatically](#what-gets-ticked-automatically) · [Known issues](#known-issues)
 
@@ -422,7 +423,7 @@ A `.asi` plugin that puts collectibles and points of interest **on the game's ow
 <summary><b>Updating, checking, uninstalling, VISE</b></summary>
 
 - **With VISE** (recommended): copy the same items into the `plugins` folder instead of `mods`. The log is then `vise.log`, beside `vodka.exe`, where the mod's lines start with `[ViceHook] [LeonidaMap]`. Tested with VISE 0.9.1.
-- **Check that it works**: `mods\ViceHook.log` must contain a line `Initializing LeonidaNativeMap v1.49`.
+- **Check that it works**: `mods\ViceHook.log` must contain a line `Initializing LeonidaNativeMap v1.50`.
 - **Updating**: with the game closed, replace `LeonidaNativeMap.asi` and the `data` and `icons` folders (copy back afterwards into `data\lang` a language of your own not yet part of the mod). Keep `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` and `learned_items.txt`: they hold your settings, filters and presets, progress and the matches learnt in game.
 - **One map mod at a time**: remove `LeonidaMap.asi` (original edition) if present, and any older copy of this mod kept under another `.asi` name: it would be loaded too.
 - **Your progress** is in `LeonidaMap\progress.json`, with a backup beside it (`progress.json.bak`). To start again from zero, delete both with the game closed. The `LeonidaMap\backups` folder also keeps one copy per day played (the last five): to go back to one, **Settings > Game Sync > Restore My Progress** (two clicks on the copy). The progress it replaces stays in that list. By hand, with the game closed: copy it over `progress.json`.
@@ -461,6 +462,7 @@ If the icons lag behind or run ahead while the map moves, try **Automatic Sync D
 
 - **Surveys (off by default)**: turn on Settings > Game Sync > "Surveys (photo and position of finds)" and, for each item you pick up, the mod keeps a few pictures of the game and your position. The card then shows them, and the marker moves to where the item really was. Everything stays on your PC, in `LeonidaMap\releves`: nothing is sent. Pictures need Windows 11; on Windows 10 and PengVIn, positions only. "Edit the note", in the card, rewrites its text with your own note.
 - **Share your photos**: the "Share" button of the card makes a copy that you can send for the mod. [How to](PHOTOS.md#share-a-photo-for-the-marker-cards).
+- **Photos delivered with the mod**: 36 cards already show the place. Your own photo comes first.
 - **Route and tour**: `U` sets the game's destination, with its GPS route, on the nearest item left in your filters (on the map: on the hovered point); once it is found, the destination moves to the nearest one left of its category. `Shift` + `U` starts a tour of the 10 nearest items (5 to 20), each stop the nearest of those left; the destination moves on by itself when the item is found, or when you have been close and walked away. Both also start from the card, menu open ("➜ Route" and "⟳ Tour"). With VISE 0.9.8 or newer, routes and tours get a route of their own, drawn like a mission's: your destination stays yours and both show side by side (`route_slot=0` in the `.ini`: as before).
 - **Controller menu**: R3 + D-pad down while playing (not on the pause map) opens a small menu: your progress, the nearest item (or the tour's stop) and how many are left within 200 m; route, tour and teleport to the nearest, for all your filters or one category; tour length; search circle; mark as found; and a **Display** section (icons on the map, the minimap's mode down to "None", found items shown or hidden). Up and down to choose, left and right to change, A/✕ to confirm, B/○ to quit. While it is open its buttons are taken from the game; in a car, driving stays with the game. The shortcut can be changed in the settings (Keys section); `pad_menu=0` in the `.ini` turns it off.
 - On Windows, if the pause map freezes with a virtual controller, set `playstation_hid=0` under `[overlay]` in `LeonidaNativeMap.ini`. This skips direct DualShock 4 and DualSense detection, which is on by default. XInput and ViceHook still work.

@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <sub>模组支持 9 种语言</sub><br>
-  <a href="README.md#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="README.md#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <a href="README-ES.md"><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</a> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <b><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</b>
+  <sub>模组支持 10 种语言</sub><br>
+  <a href="README.md#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="README.md#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <a href="README-ES.md"><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</a> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <b><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</b> · <span title="العربية">العربية</span>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>版本 1.49 · 游戏版本 <code>1794606036</code> · VODKA + ViceHook 或 VISE · 模组作者 <b>Dimouch-Mod</b><br>
+  <sub>版本 1.50 · 游戏版本 <code>1794606036</code> · VODKA + ViceHook 或 VISE · 模组作者 <b>Dimouch-Mod</b><br>
   LeonidaInteractiveMap 1.0.0 的非官方衍生版本（<a href="#许可与致谢">致谢</a>）</sub>
 </p>
 
@@ -78,7 +78,7 @@
 <summary><b>更新、检查、卸载、VISE</b></summary>
 
 - **使用 VISE**（推荐）：把同样的文件复制到 `plugins` 文件夹，而不是 `mods`。日志文件是 `vodka.exe` 旁边的 `vise.log`；模组的日志行以 `[ViceHook] [LeonidaMap]` 开头。已用 VISE 0.9.1 测试。
-- **检查是否在运行**：`mods\ViceHook.log` 中有一行 `Initializing LeonidaNativeMap v1.49`。
+- **检查是否在运行**：`mods\ViceHook.log` 中有一行 `Initializing LeonidaNativeMap v1.50`。
 - **更新**：关闭游戏，替换 `LeonidaNativeMap.asi` 以及 `data` 和 `icons` 文件夹。保留 `LeonidaNativeMap.ini`、`filters.txt`、`presets.txt`、`progress.json` 和 `learned_items.txt`。里面保存着你的设置、筛选、预设、进度和已学到的对应关系。
 - **一次只用一个地图模组**：删除 `LeonidaMap.asi`（原版）以及本模组用其他名字保存的旧副本。否则它们也会一起被载入。
 - **你的进度**保存在 `LeonidaMap\progress.json`，旁边还有一份备份（`progress.json.bak`）。想从零开始，就关闭游戏并删除这两个文件。
@@ -130,6 +130,7 @@
 - **在暂停地图上**：MapGenie 数据源超过 5,000 个点位（包括 645 个原本只有游民星空才有的点位，默认隐藏），也可以选择游民星空数据源。在超宽屏下位置也是正确的。**用鼠标或手柄的选择圈**悬停时，会出现攻略卡，显示标题、地点、距离和状态。使用手柄时：**按住 Y/△** 把攻略卡上的物品标记为已找到，**按住 X/□** 传送过去（不在游戏图标上时，X 还会放置一个游戏标记；短按 X 将其移除）。
 - **筛选和预设**：筛选会保留到下次游戏。最多可以用名字保存八个自己的组合。
 - **记录（默认关闭）**：打开“记录（拾取物品的照片和位置）”设置后，每拾取一件物品，模组都会保存几张游戏画面和你的位置。之后卡片会显示这些图片，标记也会移到物品真正所在的地方。所有内容只留在你的电脑上（`LeonidaMap\releves`），不会发送任何东西。图片需要 Windows 11。“编辑备注”可以写下你自己的备注。
+- **卡片中的照片**：36 个标记会用图片显示地点，以后还会增加。“分享”会为模组准备一份你自己照片的副本，不会自动发送：见 [PHOTOS.md](PHOTOS.md#share-a-photo-for-the-marker-cards)（英文和法文）。
 - **导航和巡游**：`U` 把游戏的目标点和 GPS 路线设到你筛选中最近的未收集物品（在地图上：设到鼠标指针下的点位）。找到之后，目标会跳到同一分类的下一个。`Shift` + `U` 开始巡游最近的 10 个物品（5 到 20 个）；当物品被找到，或者你已经走近又离开时，目标会自动前往下一站。菜单打开时，也可以用攻略卡上的按钮完成这两项操作。使用 VISE 0.9.8 或更新版本时，导航和巡游有自己的路线，画法和任务路线一样：你的目标点仍然归你，两条路线同时显示（`.ini` 中 `route_slot=0`：和以前一样）。
 - **手柄菜单**：在游戏中（不是在暂停地图上）按 R3 + 方向键下，打开一个小菜单：你的进度、最近的物品（或巡游的当前站）以及 200 米内还差几个；导航、巡游和传送到最近的物品，可针对全部筛选或某个分类；巡游长度；搜索范围；标记为已找到；还有**显示**部分（地图图标、小地图模式直到“无”、显示或隐藏已找到的物品）。上下选择，左右调整，A/✕ 确定，B/○ 退出。菜单打开时会接管游戏的按键；在车里时，驾驶仍由游戏控制。组合键可在设置中更改（按键部分）；在 `.ini` 中设置 `pad_menu=0` 可关闭它。
 - **搜索范围（不剧透）**：“搜索范围”设置（在地图部分，或在手柄菜单中）：25、50、100 或 150 米。每个还没找到的物品只显示为一个包含它的圆圈，而且圆圈始终不变；物品永远不在圆心。导航、巡游、传送和小地图都指向这个圆圈；攻略卡会隐藏攻略文字。实在找不到？在攻略卡或手柄菜单中点“显示精确位置”。

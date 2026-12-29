@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <sub>El mod en 9 idiomas</sub><br>
-  <a href="README.md#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="README.md#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <b><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</b> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <a href="README-ZH.md"><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</a>
+  <sub>El mod en 10 idiomas</sub><br>
+  <a href="README.md#français"><img src="docs/flags/fr.svg" height="14" alt="" title="Français"> Français</a> · <a href="README.md#english"><img src="docs/flags/gb.svg" height="14" alt="" title="English"> English</a> · <a href="README-DE.md"><img src="docs/flags/de.svg" height="14" alt="" title="Deutsch"> Deutsch</a> · <b><img src="docs/flags/es.svg" height="14" alt="" title="Español"> Español</b> · <a href="README-PT-BR.md"><img src="docs/flags/br.svg" height="14" alt="" title="Português (BR)"> Português (BR)</a> · <a href="README-IT.md"><img src="docs/flags/it.svg" height="14" alt="" title="Italiano"> Italiano</a> · <a href="README-PL.md"><img src="docs/flags/pl.svg" height="14" alt="" title="Polski"> Polski</a> · <a href="README-RU.md"><img src="docs/flags/ru.svg" height="14" alt="" title="Русский"> Русский</a> · <a href="README-ZH.md"><img src="docs/flags/cn.svg" height="14" alt="" title="中文"> 中文</a> · <span title="العربية">العربية</span>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versión 1.49 · build del juego <code>1794606036</code> · VODKA + ViceHook o VISE · mod de <b>Dimouch-Mod</b><br>
+  <sub>Versión 1.50 · build del juego <code>1794606036</code> · VODKA + ViceHook o VISE · mod de <b>Dimouch-Mod</b><br>
   Continuación no oficial de LeonidaInteractiveMap 1.0.0 (<a href="#licencias-y-créditos">créditos</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ El mod está probado con ViceHook 0.10.0 y 0.3.3.
 <summary><b>Actualizar, comprobar, desinstalar, VISE</b></summary>
 
 - **Con VISE** (recomendado): copia los mismos archivos en la carpeta `plugins` en lugar de `mods`. El registro es entonces `vise.log`, junto a `vodka.exe`; las líneas del mod empiezan por `[ViceHook] [LeonidaMap]`. Probado con VISE 0.9.1.
-- **Comprobar que funciona:** en `mods\ViceHook.log` aparece una línea `Initializing LeonidaNativeMap v1.49`.
+- **Comprobar que funciona:** en `mods\ViceHook.log` aparece una línea `Initializing LeonidaNativeMap v1.50`.
 - **Actualizar:** cierra el juego y sustituye `LeonidaNativeMap.asi` y las carpetas `data` e `icons`. Conserva `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` y `learned_items.txt`. Ahí están tus ajustes, filtros, plantillas, tu progreso y las asociaciones aprendidas.
 - **Un solo mod de mapa a la vez:** quita `LeonidaMap.asi` (la versión original) y las copias antiguas de este mod con otro nombre. Si no, se cargarían también.
 - **Tu progreso** está en `LeonidaMap\progress.json`, con una copia de seguridad al lado (`progress.json.bak`). Para empezar de cero, cierra el juego y borra los dos.
@@ -129,6 +129,7 @@ Abre el mapa y pulsa `N`. En los ajustes, en «Idioma / Language», elige **Espa
 - **En el mapa de pausa:** más de 5.000 marcadores: los de MapGenie y los 645 que solo tiene Gamersky (eventos aleatorios, easter eggs, misiones…). Estos últimos están ocultos al principio. Quedan bien colocados también en formato ultrapanorámico. Al pasar por encima aparece una ficha con título, lugar, distancia y estado, **con el ratón o con el círculo de selección del mando**. Con el mando: **mantén Y/△** para marcar como encontrado el objeto de la ficha, **mantén X/□** para teletransportarte allí (fuera de los iconos del juego, X también pone un marcador del juego; una pulsación corta de X lo quita).
 - **Filtros y plantillas:** los filtros se conservan hasta la siguiente sesión. Puedes guardar con un nombre hasta ocho combinaciones propias.
 - **Registros (desactivados de serie):** con el ajuste «Registros (foto y posición de los hallazgos)» activado, por cada objeto que recoges el mod guarda unas fotos del juego y tu posición. La ficha las muestra después, y el marcador pasa a donde estaba de verdad el objeto. Todo queda en tu PC (`LeonidaMap\releves`), no se envía nada. Las fotos necesitan Windows 11. Con «Editar la nota» escribes tu propia nota.
+- **Fotos en las fichas:** 36 marcadores muestran el lugar en imagen, y habrá más. «Compartir» prepara una copia de tu propia foto para el mod; nada se envía solo: [PHOTOS.md](PHOTOS.md#share-a-photo-for-the-marker-cards) (en inglés y francés).
 - **Ruta y recorrido:** `U` pone el destino del juego, con su ruta GPS, en el objeto más cercano que te falta según tus filtros (en el mapa: en el punto bajo el cursor). Cuando lo encuentras, el destino salta al siguiente de su categoría. `Mayús` + `U` empieza un recorrido por los 10 objetos más cercanos (de 5 a 20); el destino avanza solo cuando encuentras el objeto o cuando estuviste cerca y sigues adelante. Las dos cosas se pueden hacer también con los botones de la ficha con el menú abierto. Con VISE 0.9.8 o más reciente, la ruta y el recorrido tienen su propio trazado, dibujado como el de una misión: tu destino sigue siendo tuyo y los dos se muestran a la vez (`route_slot=0` en el `.ini`: como antes).
 - **Menú de mando:** R3 + cruceta abajo abre en el juego (no en el mapa de pausa) un pequeño menú: tu progreso, el objeto más cercano (o la parada del recorrido) y cuántos faltan en 200 m a la redonda; ruta, recorrido y teletransporte al más cercano, para todos los filtros o una categoría; longitud del recorrido; círculo de búsqueda; marcar como encontrado; y la sección **Pantalla** (iconos en el mapa, modo del minimapa hasta «Nada», mostrar u ocultar los objetos encontrados). Arriba y abajo para elegir, izquierda y derecha para cambiar, A/✕ confirma, B/○ sale. Mientras está abierto, le quita sus botones al juego; en el coche, la conducción sigue siendo del juego. La combinación de botones se cambia en los ajustes (sección Teclas); `pad_menu=0` en el `.ini` lo desactiva.
 - **Círculo de búsqueda (sin spoilers):** ajuste «Círculo de búsqueda» (sección En el mapa, o en el menú de mando): 25, 50, 100 o 150 m. Cada objeto aún no encontrado aparece solo como un círculo que lo contiene, siempre el mismo; el objeto nunca está en el centro. La ruta, el recorrido, el teletransporte y el minimapa apuntan al círculo; la ficha oculta el texto de la guía. ¿Te has atascado? «Mostrar el lugar exacto», en la ficha o en el menú de mando.
