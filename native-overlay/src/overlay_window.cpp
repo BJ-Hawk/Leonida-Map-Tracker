@@ -577,7 +577,7 @@ void OverlayWindow::threadMain() {
             const Marker* m = m_state.data.getMarker(m_state.data.refOf(key));
             if (!m) continue;
             const uint32_t qHash = (item.kind == 'b' && item.statOwner != 0) ? item.statOwner : item.hash;
-            refineCatalog.push_back({item.hash, item.kind, key, m->wx, m->wy, m->wz, m->hasWz, qHash});
+            refineCatalog.push_back({item.hash, item.kind, key, m->wx, m->wy, m->wz, m->hasWz, qHash, m->exact3d});
         }
     }
     const auto buildRefineExcluded = [&]() {

@@ -5985,6 +5985,7 @@ int main(int argc, char** argv) {
             {0xBB03u, 'c', "mg:104", 110.0, 100.0, 12.0f, true},  // SpawnModel 3 (rate-limited to next tick!)
             {0xCC01u, 'r', "mg:105", 120.0, 100.0, 3.0f, true},   // Robbery location
             {0xCC02u, 'r', "mg:106", 122.0, 100.0, -21.0f, true}, // Underwater location with +20m buoy sentinel
+            {0xCC03u, 'j', "mg:107", 121.0, 100.0, 3.0f, true, 0, true},  // Place from the game's files: its trigger is never asked
         });
         int modelSnapCalls = 0, locCalls = 0;
         bool radiusOk = true;

@@ -35,6 +35,8 @@ struct RuntimeRefineTarget {
     bool hasWz = false;
     uint32_t queryHash = 0;  // underlying native hash when `hash` is synthetic (0 -> use `hash`)
 
+    bool exact = false;      // its place already comes from the game's files
+
     uint32_t nativeHash() const { return queryHash != 0 ? queryHash : hash; }
 };
 
@@ -261,6 +263,9 @@ private:
 
     static bool canUseLocationFallback(const RuntimeRefineTarget& t, const TargetState& st,
                                        const Runtime3dNatives& natives) {
+        // The place of a discovery can be its trigger: for a stunt jump, in the air past the ramp (8 m away and
+        // 5 m up at Manifest Canyon Trail East, seen in game). A place read in the game's files is better.
+        if (t.exact) return false;
         if (isDiscoveryKind(t.kind)) return true;
         if (t.kind != 'c') return false;
         const bool noGuid = !natives.hasGuidProp || (st.guidChecked && !st.hasGuid);
