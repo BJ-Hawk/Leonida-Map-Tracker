@@ -2,17 +2,18 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
-## Prochaine version
+## 1.49 — 29 décembre 2026
 
 - **Marqueurs dessinés par le jeu sur la carte en pause** (VISE 1.0 ou plus récent). Nouveau réglage « Marqueurs en pause » : `Calque`, comme avant et par défaut, ou `Jeu`. En mode Jeu, c'est le jeu qui dessine les icônes du mod et qui montre leur nom au survol ; après le changement, reprenez la partie quelques secondes. Le jeu n'accepte qu'environ 2 000 marqueurs à la fois : « Marqueurs au-delà de la limite du jeu » dessine les autres en calque ou les masque. Le mode Jeu occupe 1 824 des 2 048 images de VISE jusqu'à la fermeture du jeu : si d'autres mods en utilisent beaucoup, des marqueurs peuvent manquer. Par [BJ-Hawk](https://github.com/BJ-Hawk) (pull request 31).
 - **Les marqueurs ne passent plus par-dessus les menus de la carte** (VISE 1.0 ou plus récent) : colonne des catégories, liste des missions, fiche et actions du jeu. Par BJ-Hawk (pull request 31).
+- **Le menu des réglages ne se rouvre plus tout seul** quand on ferme la carte. Par BJ-Hawk (pull request 31).
 - **Fiches en russe** : les titres et descriptions des 5 007 marqueurs sont traduits, avec l'aide d'une IA. Merci à psih13 (pull request 33).
 - **Chinois simplifié complet** : les titres et descriptions des 5 007 marqueurs MapGenie et les 29 quartiers sont traduits, et les textes du menu sont revus. Par [MrHuangJser](https://github.com/MrHuangJser) (pull request 35).
 - **Survol des marqueurs plus fiable sur la carte en pause**, à la souris et à la manette : zones de survol plus larges sur les repères du jeu, et la fiche suit mieux la souris quand on fait glisser la carte. Par MrHuangJser (pull request 36).
 - **Bien plus de choses cochées d'après la sauvegarde**, même faites avant l'installation du mod : les 20 labos, les véhicules de Moses et de Randy, des missions secondaires, des rencontres de rue, les abonnements des salles de sport, le mini-golf, les adversaires au billard, des bornes d'arcade, les épaves de Wyman, des montres et des livres. Les objets de Lucia et de Jason sont lus tous les deux. Par MrHuangJser (pull request 37).
 - **En chinois, les marqueurs de Gamersky et de MapGenie qui désignent le même objet se cochent ensemble.** Par MrHuangJser (pull request 37).
 - **Marqueurs bien plus précis** : environ 4 350 marqueurs sur 5 007 ont maintenant la position et l'altitude lues dans les fichiers du jeu. Quelques-uns étaient à plus de 100 m de leur vraie place. Par MrHuangJser (pull request 38).
-- **Marqueurs à leur vraie hauteur** sur la carte en pause inclinée et sur la mini-carte : toits, ponts et collines ; ceux qui sont sous l'eau ou sous terre sont dessinés à la surface. Par MrHuangJser (pull request 38).
+- **Marqueurs à leur vraie hauteur** sur la carte en pause inclinée et sur la mini-carte : toits, ponts et collines ; ceux qui sont sous l'eau ou sous terre sont dessinés à la surface. En mode Jeu, les marqueurs de la carte en pause restent à plat : ils peuvent paraître un peu décalés sur les collines. Par MrHuangJser (pull request 38).
 
 ## 1.48 — 28 décembre 2026
 

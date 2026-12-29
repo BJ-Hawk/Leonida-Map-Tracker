@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <sub>Version 1.48 · build du jeu / game build <code>1794606036</code> · VODKA + ViceHook ou/or VISE · par / by <b>Dimouch-Mod</b><br>
+  <sub>Version 1.49 · build du jeu / game build <code>1794606036</code> · VODKA + ViceHook ou/or VISE · par / by <b>Dimouch-Mod</b><br>
   Version dérivée, non officielle, de LeonidaInteractiveMap 1.0.0 (<a href="#licences-and-credits">crédits</a>) · <i>Unofficial derivative, not maintained by the original authors</i></sub>
 </p>
 
@@ -85,7 +85,7 @@ Un plugin `.asi` qui pose les objets à collectionner et les points d'intérêt 
 <summary><b>Mise à jour, vérification, désinstallation, VISE</b></summary>
 
 - **Avec VISE** (conseillé) : copier les mêmes éléments dans le dossier `plugins` au lieu de `mods`. Le journal est alors `vise.log`, à côté de `vodka.exe`, où les lignes du mod commencent par `[ViceHook] [LeonidaMap]`. Testé avec VISE 0.9.1.
-- **Vérifier que ça marche** : `mods\ViceHook.log` doit contenir une ligne `Initializing LeonidaNativeMap v1.48`.
+- **Vérifier que ça marche** : `mods\ViceHook.log` doit contenir une ligne `Initializing LeonidaNativeMap v1.49`.
 - **Mise à jour** : jeu fermé, remplacer `LeonidaNativeMap.asi` et les dossiers `data` et `icons` (une langue ajoutée par vous et pas encore intégrée au mod est à recopier ensuite dans `data\lang`). Garder `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` et `learned_items.txt` : ce sont vos réglages, vos filtres et préréglages, votre progression et les correspondances apprises en jeu.
 - **Un seul mod de carte à la fois** : si `LeonidaMap.asi` (édition d'origine) est dans `mods`, le retirer. Même chose pour une ancienne copie du mod gardée sous un autre nom en `.asi` : elle serait lancée aussi.
 - **Votre progression** est dans `LeonidaMap\progress.json`, avec une copie de secours à côté (`progress.json.bak`). Pour repartir de zéro, supprimer les deux, jeu fermé. Le dossier `LeonidaMap\backups` garde en plus une copie par jour de jeu (les cinq dernières) : pour revenir à l'une d'elles, **Réglages > Synchronisation avec le jeu > Restaurer ma progression** (deux clics sur la copie). La progression remplacée reste dans cette liste. À la main, jeu fermé : copier la copie à la place de `progress.json`.
@@ -234,8 +234,8 @@ Le mod demande au jeu lui-même ce que vous avez trouvé, sans autre plugin. Ce 
 
 Selon la famille, le jeu dit quel objet est trouvé, seulement qu'un objet l'a été, ou rien du tout. Le comportement dépend donc de la famille. En bref :
 
-- **Tout seul, même ce que vous aviez trouvé avant le mod** : cartes, flamants, boîtes à livres, doublons, armes uniques, opérations illégales, cascades, braquages, drones, défis de course, stands de tir, lieux WAiNK, découvertes sous-marines, paniers de basket, presque tout l'art urbain, les styles et les tatouages de magazine.
-- **Tout seul, mais seulement à partir de maintenant** : magazines, livres et BD, montres, météorites, base jumps, méditation, distributeurs remorquables, labos, véhicules remarquables (au scan).
+- **Tout seul, même ce que vous aviez trouvé avant le mod** : cartes, flamants, boîtes à livres, doublons, armes uniques, opérations illégales, cascades, braquages, drones, défis de course, stands de tir, lieux WAiNK, découvertes sous-marines, paniers de basket, presque tout l'art urbain, les styles et les tatouages de magazine, labos, véhicules de Moses et de Randy.
+- **Tout seul, mais seulement à partir de maintenant** : magazines, livres et BD, montres, météorites, base jumps, méditation, distributeurs remorquables, véhicules remarquables (au scan).
 - **À la main** : distributeurs ordinaires, contacts, véhicules remarquables et le reste.
 
 Il y a des exceptions, données dans le tableau.
@@ -248,7 +248,7 @@ Il y a des exceptions, données dans le tableau.
 | Cartes à collectionner, flamants, boîtes à livres, doublons d'or, 46 des 100 paniers de basket | ✅ au chargement de la partie | ✅ tout seul |
 | Épaves de Kenton et leurs trésors | ✅ en bloc, quand tous les trésors d'une épave sont trouvés | ✅ en bloc |
 | Opérations illégales (40) et leurs coffres-forts (40) | ✅ pour les lieux que le jeu déclare nettoyés | ✅ tout seul |
-| Variantes d'armes uniques (98) | ✅ quand l'arme est dans l'inventaire du personnage joué | ✅ à l'obtention |
+| Variantes d'armes uniques (98) | ✅ quand l'arme est dans l'inventaire de Jason ou de Lucia | ✅ à l'obtention |
 | Magazines, livres et BD | ✋ à la main | ✅ par le compteur du jeu, le plus proche dans un rayon de 60 m |
 | Lieux WAiNK, découvertes sous-marines, paniers de basket, styles de Jason ; presque tous : art urbain AHOL (103 sur 112), styles de Lucia (13 sur 15), tatouages (13 sur 17) | ✅ au chargement de la partie | ✅ tout seul |
 | Le reste de ces familles, montres, météorites, objets sans nom | ✋ à la main, sauf : montres toutes trouvées, quatre séries de cartes complètes et objet déjà reconnu une fois par le mod | ✅ le plus proche dans un rayon de 60 m |
@@ -261,7 +261,8 @@ Il y a des exceptions, données dans le tableau.
 | Stands de tir (12) | ✅ au chargement, quand tous les niveaux du stand ont au moins le bronze | ✅ tout seul |
 | Courses (40) | ✅ par circuit entier, quand toutes ses courses sont gagnées | ✅ par circuit entier |
 | Distributeurs remorquables (127) | ✋ à la main | ✅ celui que vous venez d'arracher |
-| Labos (20) | ✋ à la main | ✅ celui que vous venez de terminer, si vous êtes sur place |
+| Labos (20), véhicules de Moses (7) et de Randy (9) | ✅ au chargement de la partie | ✅ tout seul |
+| En partie : missions secondaires, rencontres de rue, abonnements des salles de sport, mini-golf, billard, bornes d'arcade, épaves de Wyman | ✅ au chargement, pour ceux que le jeu déclare faits | ✅ tout seul |
 | Véhicules remarquables (237) | ✋ à la main : le jeu ne donne que leur nombre | ✅ celui que vous venez de scanner |
 | Distributeurs ordinaires, contacts | ✋ à la main | ✋ à la main |
 | Véhicules remarquables, le reste | ✋ à la main | ✋ à la main |
@@ -273,7 +274,7 @@ Il y a des exceptions, données dans le tableau.
 
 - **Délai** : comptez de quelques secondes à une minute entre le ramassage et le cochage. Restez à proximité : le cochage par proximité prend le marqueur le plus proche de vous.
 - **Un titre, plusieurs emplacements** : un magazine, un livre ou une BD peut figurer à plusieurs endroits de la carte, mais le jeu ne compte qu'un exemplaire par titre. Les autres emplacements d'un titre déjà trouvé sont à cocher à la main.
-- **Armes** : une arme seulement visible en boutique n'est pas cochée, il faut la posséder. Celles de l'autre personnage s'ajoutent quand on passe sur lui.
+- **Armes** : une arme seulement visible en boutique n'est pas cochée, il faut la posséder. Les armes de Jason et celles de Lucia sont lues, quel que soit le personnage joué.
 - Un point décoché à la main alors que le jeu le déclare trouvé sera recoché.
 - **Le mod apprend** : quand il coche un objet par proximité (à 25 m au plus), il retient quel code du jeu correspond à quel marqueur, dans `LeonidaMap\learned_items.txt`. Au chargement suivant, cet objet est coché directement, même si la progression a été perdue. Une ligne fausse peut être supprimée.
 
@@ -296,6 +297,8 @@ Tout se règle dans le menu (`N`, onglet Réglages). Les réglages sont enregist
 | Son quand un point est collecté | `collect_sound` | `1` (par défaut) / `0` |
 | Relevés (photo et position des objets ramassés, sur votre PC) | `surveys`, `photo_key` | `0` (par défaut) / `1` ; touche `none` par défaut |
 | Prévenir des nouvelles versions | `update_check` | `1` / `0` (par défaut : non, tant que vous n'avez pas accepté) |
+| Marqueurs en pause (VISE 1.0 ou plus récent) | `pause_map_renderer` | `overlay` (calque, par défaut), `game` (dessinés par le jeu) |
+| Marqueurs au-delà de la limite du jeu | `pause_map_overflow` | `overlay` (calque, par défaut), `hide` (masqués) |
 | Mini-carte | `minimap_mode` | `game` (repères du jeu, par défaut), `mod` (icônes du mod), `off` |
 | Repères sur la mini-carte | `minimap_blips` | `0` (par défaut), `5`, `10`, `20` |
 | Taille de la mini-carte du jeu | `minimap_size` | `normal` (par défaut), `large` |
@@ -418,7 +421,7 @@ A `.asi` plugin that puts collectibles and points of interest **on the game's ow
 <summary><b>Updating, checking, uninstalling, VISE</b></summary>
 
 - **With VISE** (recommended): copy the same items into the `plugins` folder instead of `mods`. The log is then `vise.log`, beside `vodka.exe`, where the mod's lines start with `[ViceHook] [LeonidaMap]`. Tested with VISE 0.9.1.
-- **Check that it works**: `mods\ViceHook.log` must contain a line `Initializing LeonidaNativeMap v1.48`.
+- **Check that it works**: `mods\ViceHook.log` must contain a line `Initializing LeonidaNativeMap v1.49`.
 - **Updating**: with the game closed, replace `LeonidaNativeMap.asi` and the `data` and `icons` folders (copy back afterwards into `data\lang` a language of your own not yet part of the mod). Keep `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` and `learned_items.txt`: they hold your settings, filters and presets, progress and the matches learnt in game.
 - **One map mod at a time**: remove `LeonidaMap.asi` (original edition) if present, and any older copy of this mod kept under another `.asi` name: it would be loaded too.
 - **Your progress** is in `LeonidaMap\progress.json`, with a backup beside it (`progress.json.bak`). To start again from zero, delete both with the game closed. The `LeonidaMap\backups` folder also keeps one copy per day played (the last five): to go back to one, **Settings > Game Sync > Restore My Progress** (two clicks on the copy). The progress it replaces stays in that list. By hand, with the game closed: copy it over `progress.json`.
@@ -493,8 +496,8 @@ If the icons lag behind or run ahead while the map moves, try **Automatic Sync D
 
 Depending on the family, the game says which item was found, only that one was, or nothing at all. In short:
 
-- **By itself, even what you found before the mod**: cards, flamingos, book swaps, doubloons, unique weapons, illegal operations, stunts, robberies, drones, race challenges, shooting ranges, WAiNK spots, underwater discoveries, basketball hoops, nearly all the street art, magazine styles and tattoos.
-- **By itself, but only from now on**: magazines, books and comics, watches, meteorites, base jumps, meditation, towable ATMs, labs, standout vehicles (when scanned).
+- **By itself, even what you found before the mod**: cards, flamingos, book swaps, doubloons, unique weapons, illegal operations, stunts, robberies, drones, race challenges, shooting ranges, WAiNK spots, underwater discoveries, basketball hoops, nearly all the street art, magazine styles and tattoos, labs, Moses' and Randy's vehicles.
+- **By itself, but only from now on**: magazines, books and comics, watches, meteorites, base jumps, meditation, towable ATMs, standout vehicles (when scanned).
 - **By hand**: ordinary ATMs, contacts, standout vehicles and the rest.
 
 There are exceptions, given in the table.
@@ -507,7 +510,7 @@ There are exceptions, given in the table.
 | Collectible cards, flamingos, book swaps, gold doubloons, 46 of the 100 basketball hoops | ✅ when the save loads | ✅ automatically |
 | Kenton's wrecks and treasures | ✅ as a block, once all of a wreck's treasures are found | ✅ as a block |
 | Illegal operations (40) and their safes (40) | ✅ for the locations the game reports as cleared | ✅ automatically |
-| Unique weapon variants (98) | ✅ when the weapon is in the played character's inventory | ✅ when obtained |
+| Unique weapon variants (98) | ✅ when the weapon is in Jason's or Lucia's inventory | ✅ when obtained |
 | Magazines, books and comics | ✋ by hand | ✅ through the game's counter, nearest one within 60 m |
 | WAiNK spots, underwater discoveries, basketball hoops, Jason's styles; nearly all of: AHOL street art (103 of 112), Lucia's styles (13 of 15), tattoos (13 of 17) | ✅ when the save loads | ✅ by itself |
 | The rest of those families, watches, meteorites, unnamed items | ✋ by hand, except: every watch found, four complete card series, and items the mod has already recognised once | ✅ nearest one within 60 m |
@@ -520,7 +523,8 @@ There are exceptions, given in the table.
 | Shooting ranges (12) | ✅ when the save loads, once every course of the range has at least bronze | ✅ automatically |
 | Races (40) | ✅ a whole circuit at once, when all its races are won | ✅ a whole circuit at once |
 | Towable ATMs (127) | ✋ by hand | ✅ the one you have just pulled out |
-| Labs (20) | ✋ by hand | ✅ the one you have just finished, if you are on the spot |
+| Labs (20), Moses' (7) and Randy's (9) vehicles | ✅ when the save loads | ✅ automatically |
+| In part: side missions, street encounters, gym memberships, mini-golf, pool, arcade machines, Wyman's Untowables | ✅ when the save loads, for those the game reports as done | ✅ automatically |
 | Standout vehicles (237) | ✋ by hand: the game only gives their number | ✅ the one you have just scanned |
 | Ordinary ATMs, contacts | ✋ by hand | ✋ by hand |
 | Standout vehicles, the rest | ✋ by hand | ✋ by hand |

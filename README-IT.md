@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versione 1.48 · build del gioco <code>1794606036</code> · VODKA + ViceHook o VISE · mod di <b>Dimouch-Mod</b><br>
+  <sub>Versione 1.49 · build del gioco <code>1794606036</code> · VODKA + ViceHook o VISE · mod di <b>Dimouch-Mod</b><br>
   Sviluppo non ufficiale di LeonidaInteractiveMap 1.0.0 (<a href="#licenze-e-crediti">crediti</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ La mod è testata con ViceHook 0.10.0 e 0.3.3.
 <summary><b>Aggiornare, verificare, rimuovere, VISE</b></summary>
 
 - **Con VISE** (consigliato): copia gli stessi file nella cartella `plugins` invece che in `mods`. Il log è allora `vise.log` accanto a `vodka.exe`; le righe della mod iniziano con `[ViceHook] [LeonidaMap]`. Testato con VISE 0.9.1.
-- **Verificare che funzioni:** in `mods\ViceHook.log` c'è una riga `Initializing LeonidaNativeMap v1.48`.
+- **Verificare che funzioni:** in `mods\ViceHook.log` c'è una riga `Initializing LeonidaNativeMap v1.49`.
 - **Aggiornare:** chiudi il gioco e sostituisci `LeonidaNativeMap.asi` e le cartelle `data` e `icons`. Tieni `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` e `learned_items.txt`. Contengono le tue impostazioni, i filtri, i preset, i progressi e le associazioni imparate.
 - **Una sola mod di mappa alla volta:** rimuovi `LeonidaMap.asi` (la versione originale) e le copie più vecchie di questa mod con un altro nome. Altrimenti verrebbero caricate anche loro.
 - **I tuoi progressi** sono in `LeonidaMap\progress.json`, con accanto una copia di sicurezza (`progress.json.bak`). Per ripartire da zero, chiudi il gioco e cancellale entrambe.
@@ -154,8 +154,8 @@ Le icone anticipano o restano indietro quando sposti la mappa? Allora prova la s
 
 A seconda del tipo, il gioco dice esattamente quale oggetto hai trovato, solo che ne hai trovato uno, oppure niente. In breve:
 
-- **Da solo, anche quello trovato prima della mod:** carte collezionabili, fenicotteri, scambio libri, dobloni, armi uniche, operazioni illegali, acrobazie, rapine, droni, sfide di corsa, poligoni di tiro, location WAiNK, scoperte subacquee, canestri, quasi tutta la street art, stili e tatuaggi dalle riviste.
-- **Da solo, ma solo da adesso:** riviste, libri e fumetti, orologi, meteoriti, base jump, meditazione, bancomat da sradicare, laboratori, veicoli speciali (alla scansione).
+- **Da solo, anche quello trovato prima della mod:** carte collezionabili, fenicotteri, scambio libri, dobloni, armi uniche, operazioni illegali, acrobazie, rapine, droni, sfide di corsa, poligoni di tiro, location WAiNK, scoperte subacquee, canestri, quasi tutta la street art, stili e tatuaggi dalle riviste, laboratori, veicoli di Moses e di Randy.
+- **Da solo, ma solo da adesso:** riviste, libri e fumetti, orologi, meteoriti, base jump, meditazione, bancomat da sradicare, veicoli speciali (alla scansione).
 - **A mano:** bancomat normali, contatti, veicoli eccezionali e il resto.
 
 Le eccezioni sono nella tabella.
@@ -168,7 +168,7 @@ Le eccezioni sono nella tabella.
 | Carte collezionabili, fenicotteri, scambio libri, dobloni d'oro, 46 dei 100 canestri da basket | ✅ al caricamento del salvataggio | ✅ in automatico |
 | Relitti e tesori di Kenton | ✅ insieme, appena trovati tutti i tesori di un relitto | ✅ insieme |
 | Operazioni illegali (40) e le loro casseforti (40) | ✅ per i luoghi che il gioco segnala come completati | ✅ in automatico |
-| Varianti di armi uniche (98) | ✅ se l'arma è nell'inventario del personaggio giocato | ✅ quando la ottieni |
+| Varianti di armi uniche (98) | ✅ se l'arma è nell'inventario di Jason o di Lucia | ✅ quando la ottieni |
 | Riviste, libri e fumetti | ✋ a mano | ✅ tramite il contatore del gioco, il più vicino entro 60 m |
 | Location WAiNK, scoperte subacquee, canestri, stili di Jason; quasi tutti: street art di Ahol (103 su 112), stili di Lucia (13 su 15), tatuaggi (13 su 17) | ✅ al caricamento del salvataggio | ✅ in automatico |
 | Il resto di questi tipi, orologi, meteoriti, oggetti senza nome | ✋ a mano. Eccezioni: un tipo trovato per intero (street art, orologi, tatuaggi, stili di Lucia, quattro serie di carte) e oggetti che la mod ha già riconosciuto una volta | ✅ il più vicino entro 60 m |
@@ -181,7 +181,8 @@ Le eccezioni sono nella tabella.
 | Poligoni di tiro (12) | ✅ al caricamento, appena ogni percorso ha almeno il bronzo | ✅ in automatico |
 | Gare (40) | ✅ un intero circuito alla volta, quando tutte le sue gare sono vinte | ✅ un intero circuito alla volta |
 | Bancomat da sradicare (127) | ✋ a mano | ✅ quello che hai appena strappato |
-| Laboratori (20) | ✋ a mano | ✅ quello appena completato, se sei sul posto |
+| Laboratori (20), veicoli di Moses (7) e di Randy (9) | ✅ al caricamento della partita | ✅ da solo |
+| In parte: missioni secondarie, incontri per strada, abbonamenti in palestra, minigolf, biliardo, cabinati arcade, Non rimorchiabili di Wyman | ✅ al caricamento, quelli che il gioco dà per fatti | ✅ da solo |
 | Veicoli speciali (237) | ✋ a mano: il gioco ne dà solo il numero | ✅ quello che hai appena scansionato |
 | Bancomat normali, contatti | ✋ a mano | ✋ a mano |
 | Veicoli eccezionali, il resto | ✋ a mano | ✋ a mano |

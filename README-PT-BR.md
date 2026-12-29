@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versão 1.48 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
+  <sub>Versão 1.49 · build do jogo <code>1794606036</code> · VODKA + ViceHook ou VISE · mod de <b>Dimouch-Mod</b><br>
   Continuação não oficial do LeonidaInteractiveMap 1.0.0 (<a href="#licenças-e-créditos">créditos</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ O mod foi testado com ViceHook 0.10.0 e 0.3.3.
 <summary><b>Atualizar, verificar, remover, VISE</b></summary>
 
 - **Com o VISE** (recomendado): copie os mesmos arquivos para a pasta `plugins` em vez de `mods`. O log passa a ser `vise.log`, ao lado de `vodka.exe`; as linhas do mod começam com `[ViceHook] [LeonidaMap]`. Testado com VISE 0.9.1.
-- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.48`.
+- **Verificar se está funcionando:** em `mods\ViceHook.log` aparece uma linha `Initializing LeonidaNativeMap v1.49`.
 - **Atualizar:** feche o jogo e substitua `LeonidaNativeMap.asi` e as pastas `data` e `icons`. Mantenha `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` e `learned_items.txt`. Neles ficam suas configurações, filtros, predefinições, seu progresso e as associações aprendidas.
 - **Só um mod de mapa por vez:** remova `LeonidaMap.asi` (a versão original) e cópias antigas deste mod com outro nome. Senão, elas também seriam carregadas.
 - **Seu progresso** fica em `LeonidaMap\progress.json`, com uma cópia de segurança ao lado (`progress.json.bak`). Para começar do zero, feche o jogo e apague os dois.
@@ -154,8 +154,8 @@ Os ícones ficam adiantados ou atrasados quando o mapa se move? Então experimen
 
 Dependendo do tipo, o jogo diz exatamente qual item você encontrou, só que encontrou um, ou nada. Resumindo:
 
-- **Sozinho, inclusive o que você achou antes do mod:** cartas colecionáveis, flamingos, trocas de livros, dobrões, armas únicas, operações ilegais, acrobacias, assaltos, drones, desafios de corrida, estandes de tiro, locais do WAiNK, descobertas subaquáticas, cestas, quase toda a arte de rua, visuais e tatuagens de revistas.
-- **Sozinho, mas só daqui para frente:** revistas, livros e quadrinhos, relógios, meteoritos, saltos de base, meditação, caixas eletrônicos rebocáveis, laboratórios, veículos de destaque (ao escanear).
+- **Sozinho, inclusive o que você achou antes do mod:** cartas colecionáveis, flamingos, trocas de livros, dobrões, armas únicas, operações ilegais, acrobacias, assaltos, drones, desafios de corrida, estandes de tiro, locais do WAiNK, descobertas subaquáticas, cestas, quase toda a arte de rua, visuais e tatuagens de revistas, laboratórios, veículos do Moses e do Randy.
+- **Sozinho, mas só daqui para frente:** revistas, livros e quadrinhos, relógios, meteoritos, saltos de base, meditação, caixas eletrônicos rebocáveis, veículos de destaque (ao escanear).
 - **À mão:** caixas eletrônicos comuns, contatos, veículos excepcionais e o resto.
 
 As exceções estão na tabela.
@@ -168,7 +168,7 @@ As exceções estão na tabela.
 | Cartas colecionáveis, flamingos, trocas de livros, dobrões de ouro, 46 das 100 cestas de basquete | ✅ ao carregar o save | ✅ automático |
 | Naufrágios e tesouros do Kenton | ✅ juntos, assim que todos os tesouros de um naufrágio forem encontrados | ✅ juntos |
 | Operações ilegais (40) e seus cofres (40) | ✅ para os locais que o jogo informa como concluídos | ✅ automático |
-| Variantes únicas de armas (98) | ✅ se a arma está no inventário do personagem jogado | ✅ ao receber |
+| Variantes únicas de armas (98) | ✅ se a arma está no inventário do Jason ou da Lucia | ✅ ao receber |
 | Revistas, livros e quadrinhos | ✋ à mão | ✅ pelo contador do jogo, o mais próximo num raio de 60 m |
 | Locais do WAiNK, descobertas subaquáticas, cestas, visuais do Jason; quase todos: arte de rua do Ahol (103 de 112), visuais da Lucia (13 de 15), tatuagens (13 de 17) | ✅ ao carregar o save | ✅ automático |
 | O resto desses tipos, relógios, meteoritos, itens sem nome | ✋ à mão. Exceções: um tipo encontrado por completo (arte de rua, relógios, tatuagens, visuais da Lucia, quatro séries de cartas) e itens que o mod já reconheceu uma vez | ✅ o mais próximo num raio de 60 m |
@@ -181,7 +181,8 @@ As exceções estão na tabela.
 | Estandes de tiro (12) | ✅ ao carregar, assim que cada percurso tiver pelo menos bronze | ✅ automático |
 | Corridas (40) | ✅ um circuito inteiro de uma vez, quando todas as suas corridas foram vencidas | ✅ um circuito inteiro de uma vez |
 | Caixas eletrônicos rebocáveis (127) | ✋ à mão | ✅ o que você acabou de arrancar |
-| Laboratórios (20) | ✋ à mão | ✅ o que acabou de ser concluído, se você estiver no local |
+| Laboratórios (20), veículos do Moses (7) e do Randy (9) | ✅ ao carregar o jogo | ✅ sozinho |
+| Em parte: missões secundárias, encontros na rua, planos de academia, minigolfe, sinuca, fliperamas, Irrebocáveis do Wyman | ✅ ao carregar, os que o jogo dá como feitos | ✅ sozinho |
 | Veículos de destaque (237) | ✋ à mão: o jogo só informa quantos são | ✅ o que você acabou de escanear |
 | Caixas eletrônicos comuns, contatos | ✋ à mão | ✋ à mão |
 | Veículos excepcionais, o resto | ✋ à mão | ✋ à mão |

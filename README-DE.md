@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Stand: Version 1.48 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
+  <sub>Stand: Version 1.49 · Spiel-Build <code>1794606036</code> · VODKA + ViceHook oder VISE · Mod von <b>Dimouch-Mod</b><br>
   Inoffizielle Weiterentwicklung von LeonidaInteractiveMap 1.0.0 (<a href="#lizenzen-und-dank">Dank</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ Getestet ist die Mod mit ViceHook 0.10.0 und 0.3.3.
 <summary><b>Aktualisieren, prüfen, entfernen, VISE</b></summary>
 
 - **Mit VISE** (empfohlen): Kopiere dieselben Dateien in den Ordner `plugins` statt `mods`. Das Protokoll ist dann `vise.log` neben `vodka.exe`; die Zeilen der Mod beginnen mit `[ViceHook] [LeonidaMap]`. Getestet mit VISE 0.9.1.
-- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.48`.
+- **Prüfen, ob es läuft:** In `mods\ViceHook.log` steht eine Zeile `Initializing LeonidaNativeMap v1.49`.
 - **Aktualisieren:** Beende das Spiel und ersetze `LeonidaNativeMap.asi` sowie die Ordner `data` und `icons`. Behalte `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` und `learned_items.txt`. Darin stecken deine Einstellungen, Filter, Vorlagen, dein Fortschritt und die gelernten Zuordnungen.
 - **Nur eine Karten-Mod auf einmal:** Entferne `LeonidaMap.asi` (die ursprüngliche Ausgabe) und ältere Kopien dieser Mod unter anderem Namen. Sie würden sonst mitgeladen.
 - **Dein Fortschritt** liegt in `LeonidaMap\progress.json`, daneben eine Sicherung (`progress.json.bak`). Um bei null zu beginnen, beende das Spiel und lösche beide.
@@ -154,8 +154,8 @@ Laufen die Symbole beim Verschieben der Karte voraus oder hinterher? Dann probie
 
 Je nach Art sagt das Spiel genau, welches Objekt du gefunden hast, nur dass es eines war, oder gar nichts. Kurz gesagt:
 
-- **Von selbst, auch Funde vor der Mod:** Sammelkarten, Flamingos, Buchtausch, Dublonen, einzigartige Waffen, illegale Operationen, Stunts, Überfälle, Drohnen, Rennherausforderungen, Schießstände, WAiNK-Locations, Unterwasserentdeckungen, Basketballkörbe, fast die ganze Streetart, Styles und Tattoos aus Magazinen.
-- **Von selbst, aber erst ab jetzt:** Magazine, Bücher und Comics, Uhren, Meteoriten, Basejumps, Meditation, abschleppbare Geldautomaten, Labore, außergewöhnliche Fahrzeuge (beim Scannen).
+- **Von selbst, auch Funde vor der Mod:** Sammelkarten, Flamingos, Buchtausch, Dublonen, einzigartige Waffen, illegale Operationen, Stunts, Überfälle, Drohnen, Rennherausforderungen, Schießstände, WAiNK-Locations, Unterwasserentdeckungen, Basketballkörbe, fast die ganze Streetart, Styles und Tattoos aus Magazinen, Labore, Fahrzeuge von Moses und Randy.
+- **Von selbst, aber erst ab jetzt:** Magazine, Bücher und Comics, Uhren, Meteoriten, Basejumps, Meditation, abschleppbare Geldautomaten, außergewöhnliche Fahrzeuge (beim Scannen).
 - **Von Hand:** normale Geldautomaten, Kontakte, außergewöhnliche Fahrzeuge und der Rest.
 
 Die Ausnahmen stehen in der Tabelle.
@@ -168,7 +168,7 @@ Die Ausnahmen stehen in der Tabelle.
 | Sammelkarten, Flamingos, Buchtausch, Golddublonen, 46 der 100 Basketballkörbe | ✅ beim Laden des Spielstands | ✅ automatisch |
 | Kentons Wracks und Schätze | ✅ zusammen, sobald alle Schätze eines Wracks gefunden sind | ✅ zusammen |
 | Illegale Operationen (40) und ihre Tresore (40) | ✅ für Orte, die das Spiel als erledigt meldet | ✅ automatisch |
-| Einzigartige Waffenvarianten (98) | ✅ wenn die Waffe im Inventar der gespielten Figur ist | ✅ beim Erhalt |
+| Einzigartige Waffenvarianten (98) | ✅ wenn die Waffe im Inventar von Jason oder Lucia ist | ✅ beim Erhalt |
 | Magazine, Bücher und Comics | ✋ von Hand | ✅ über den Zähler des Spiels, das nächste im Umkreis von 60 m |
 | WAiNK-Locations, Unterwasserentdeckungen, Basketballkörbe, Jasons Styles; fast alle: Streetart von Ahol (103 von 112), Lucias Styles (13 von 15), Tattoos (13 von 17) | ✅ beim Laden des Spielstands | ✅ automatisch |
 | Der Rest dieser Arten, Uhren, Meteoriten, unbenannte Objekte | ✋ von Hand. Ausnahmen: eine ganz gefundene Art (Streetart, Uhren, Tattoos, Lucias Styles, vier Kartenserien) und Objekte, die die Mod schon einmal erkannt hat | ✅ das nächste im Umkreis von 60 m |
@@ -181,7 +181,8 @@ Die Ausnahmen stehen in der Tabelle.
 | Schießstände (12) | ✅ beim Laden, sobald jeder Parcours mindestens Bronze hat | ✅ automatisch |
 | Rennen (40) | ✅ eine ganze Strecke auf einmal, wenn alle ihre Rennen gewonnen sind | ✅ eine ganze Strecke auf einmal |
 | Abschleppbare Geldautomaten (127) | ✋ von Hand | ✅ der, den du gerade herausgerissen hast |
-| Labore (20) | ✋ von Hand | ✅ das gerade erledigte, wenn du vor Ort bist |
+| Labore (20), Fahrzeuge von Moses (7) und Randy (9) | ✅ beim Laden des Spielstands | ✅ von selbst |
+| Teilweise: Nebenmissionen, Begegnungen auf der Straße, Mitgliedschaften im Fitnessstudio, Minigolf, Billard, Spielautomaten, Wymans Autoteile | ✅ beim Laden, wenn das Spiel sie als erledigt meldet | ✅ von selbst |
 | Außergewöhnliche Fahrzeuge (237) | ✋ von Hand: das Spiel nennt nur ihre Anzahl | ✅ das gerade gescannte |
 | Normale Geldautomaten, Kontakte | ✋ von Hand | ✋ von Hand |
 | Außergewöhnliche Fahrzeuge, der Rest | ✋ von Hand | ✋ von Hand |

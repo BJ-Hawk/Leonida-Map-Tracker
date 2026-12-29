@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Wersja 1.48 · build gry <code>1794606036</code> · VODKA + ViceHook albo VISE · mod autorstwa <b>Dimouch-Mod</b><br>
+  <sub>Wersja 1.49 · build gry <code>1794606036</code> · VODKA + ViceHook albo VISE · mod autorstwa <b>Dimouch-Mod</b><br>
   Nieoficjalna kontynuacja LeonidaInteractiveMap 1.0.0 (<a href="#licencje-i-podziękowania">podziękowania</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ Mod przetestowano z ViceHook 0.10.0 i 0.3.3.
 <summary><b>Aktualizacja, sprawdzanie, usuwanie, VISE</b></summary>
 
 - **Z VISE** (polecane): skopiuj te same pliki do folderu `plugins` zamiast `mods`. Dziennik to wtedy `vise.log` obok `vodka.exe`; wiersze moda zaczynają się od `[ViceHook] [LeonidaMap]`. Przetestowane z VISE 0.9.1.
-- **Czy działa?** W `mods\ViceHook.log` jest wiersz `Initializing LeonidaNativeMap v1.48`.
+- **Czy działa?** W `mods\ViceHook.log` jest wiersz `Initializing LeonidaNativeMap v1.49`.
 - **Aktualizacja:** zamknij grę i podmień `LeonidaNativeMap.asi` oraz foldery `data` i `icons`. Zachowaj `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` i `learned_items.txt`. Są w nich twoje ustawienia, filtry, zestawy, postępy i wyuczone dopasowania.
 - **Tylko jeden mod mapy naraz:** usuń `LeonidaMap.asi` (oryginalne wydanie) i starsze kopie tego moda pod inną nazwą. Inaczej wczytają się razem z nim.
 - **Twoje postępy** są w `LeonidaMap\progress.json`, obok kopia zapasowa (`progress.json.bak`). Żeby zacząć od zera, zamknij grę i usuń oba pliki.
@@ -154,8 +154,8 @@ Ikony wyprzedzają mapę albo za nią nie nadążają, gdy ją przesuwasz? Spró
 
 W zależności od rodzaju gra mówi dokładnie, który obiekt znalazłeś, tylko że jakiś znalazłeś, albo nic. W skrócie:
 
-- **Samo, także znaleziska sprzed moda:** karty kolekcjonerskie, flamingi, wymiana książek, dublony, unikalna broń, nielegalne operacje, akrobacje, napady, drony, wyzwania wyścigowe, strzelnice, lokacje WAiNK, odkrycia podwodne, kosze, prawie cały street art, style i tatuaże z magazynów.
-- **Samo, ale dopiero od teraz:** magazyny, książki i komiksy, zegarki, meteoryty, skoki base, medytacja, bankomaty do wyrwania, laboratoria, wyjątkowe pojazdy (przy skanowaniu).
+- **Samo, także znaleziska sprzed moda:** karty kolekcjonerskie, flamingi, wymiana książek, dublony, unikalna broń, nielegalne operacje, akrobacje, napady, drony, wyzwania wyścigowe, strzelnice, lokacje WAiNK, odkrycia podwodne, kosze, prawie cały street art, style i tatuaże z magazynów, laboratoria, pojazdy Mosesa i Randy'ego.
+- **Samo, ale dopiero od teraz:** magazyny, książki i komiksy, zegarki, meteoryty, skoki base, medytacja, bankomaty do wyrwania, wyjątkowe pojazdy (przy skanowaniu).
 - **Ręcznie:** zwykłe bankomaty, kontakty, nietypowe pojazdy i reszta.
 
 Wyjątki są w tabeli.
@@ -168,7 +168,7 @@ Wyjątki są w tabeli.
 | Karty kolekcjonerskie, flamingi, wymiana książek, złote dublony, 46 ze 100 koszy do koszykówki | ✅ przy wczytaniu zapisu | ✅ automatycznie |
 | Wraki i skarby Kentona | ✅ razem, gdy wszystkie skarby wraku są znalezione | ✅ razem |
 | Nielegalne operacje (40) i ich sejfy (40) | ✅ dla miejsc, które gra zgłasza jako zaliczone | ✅ automatycznie |
-| Unikalne warianty broni (98) | ✅ gdy broń jest w ekwipunku granej postaci | ✅ przy zdobyciu |
+| Unikalne warianty broni (98) | ✅ gdy broń jest w ekwipunku Jasona lub Lucii | ✅ przy zdobyciu |
 | Magazyny, książki i komiksy | ✋ ręcznie | ✅ przez licznik gry, najbliższy w promieniu 60 m |
 | Lokacje WAiNK, odkrycia podwodne, kosze, style Jasona; prawie wszystkie: street art Ahola (103 z 112), style Lucii (13 z 15), tatuaże (13 z 17) | ✅ przy wczytaniu zapisu | ✅ automatycznie |
 | Reszta tych rodzajów, zegarki, meteoryty, obiekty bez nazwy | ✋ ręcznie. Wyjątki: rodzaj znaleziony w całości (street art, zegarki, tatuaże, style Lucii, cztery serie kart) i obiekty, które mod już raz rozpoznał | ✅ najbliższy w promieniu 60 m |
@@ -181,7 +181,8 @@ Wyjątki są w tabeli.
 | Strzelnice (12) | ✅ przy wczytaniu, gdy każdy tor ma co najmniej brąz | ✅ automatycznie |
 | Wyścigi (40) | ✅ cała trasa naraz, gdy wszystkie jej wyścigi są wygrane | ✅ cała trasa naraz |
 | Bankomaty do wyrwania (127) | ✋ ręcznie | ✅ ten, który właśnie wyrwałeś |
-| Laboratoria (20) | ✋ ręcznie | ✅ to właśnie zaliczone, gdy jesteś na miejscu |
+| Laboratoria (20), pojazdy Mosesa (7) i Randy'ego (9) | ✅ przy wczytaniu gry | ✅ samo |
+| Częściowo: misje poboczne, spotkania na ulicy, karnety na siłownię, minigolf, bilard, automaty do gier, Nieholowalne Wymana | ✅ przy wczytaniu, jeśli gra uznaje je za zaliczone | ✅ samo |
 | Wyjątkowe pojazdy (237) | ✋ ręcznie: gra podaje tylko ich liczbę | ✅ ten, który właśnie zeskanowałeś |
 | Zwykłe bankomaty, kontakty | ✋ ręcznie | ✋ ręcznie |
 | Nietypowe pojazdy, reszta | ✋ ręcznie | ✋ ręcznie |

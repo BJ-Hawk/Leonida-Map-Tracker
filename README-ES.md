@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Versión 1.48 · build del juego <code>1794606036</code> · VODKA + ViceHook o VISE · mod de <b>Dimouch-Mod</b><br>
+  <sub>Versión 1.49 · build del juego <code>1794606036</code> · VODKA + ViceHook o VISE · mod de <b>Dimouch-Mod</b><br>
   Continuación no oficial de LeonidaInteractiveMap 1.0.0 (<a href="#licencias-y-créditos">créditos</a>)</sub>
 </p>
 
@@ -78,7 +78,7 @@ El mod está probado con ViceHook 0.10.0 y 0.3.3.
 <summary><b>Actualizar, comprobar, desinstalar, VISE</b></summary>
 
 - **Con VISE** (recomendado): copia los mismos archivos en la carpeta `plugins` en lugar de `mods`. El registro es entonces `vise.log`, junto a `vodka.exe`; las líneas del mod empiezan por `[ViceHook] [LeonidaMap]`. Probado con VISE 0.9.1.
-- **Comprobar que funciona:** en `mods\ViceHook.log` aparece una línea `Initializing LeonidaNativeMap v1.48`.
+- **Comprobar que funciona:** en `mods\ViceHook.log` aparece una línea `Initializing LeonidaNativeMap v1.49`.
 - **Actualizar:** cierra el juego y sustituye `LeonidaNativeMap.asi` y las carpetas `data` e `icons`. Conserva `LeonidaNativeMap.ini`, `filters.txt`, `presets.txt`, `progress.json` y `learned_items.txt`. Ahí están tus ajustes, filtros, plantillas, tu progreso y las asociaciones aprendidas.
 - **Un solo mod de mapa a la vez:** quita `LeonidaMap.asi` (la versión original) y las copias antiguas de este mod con otro nombre. Si no, se cargarían también.
 - **Tu progreso** está en `LeonidaMap\progress.json`, con una copia de seguridad al lado (`progress.json.bak`). Para empezar de cero, cierra el juego y borra los dos.
@@ -154,8 +154,8 @@ Abre el mapa y pulsa `N`. En los ajustes, en «Idioma / Language», elige **Espa
 
 Según el tipo, el juego dice exactamente qué objeto has encontrado, solo que has encontrado uno, o nada. En resumen:
 
-- **Solo, también lo encontrado antes del mod:** tarjetas coleccionables, flamencos, intercambio de libros, doblones, armas únicas, operaciones ilegales, acrobacias, atracos, drones, desafíos de carreras, galerías de tiro, lugares de WAiNK, descubrimientos submarinos, canastas, casi todo el arte urbano, estilos y tatuajes de revistas.
-- **Solo, pero a partir de ahora:** revistas, libros y cómics, relojes, meteoritos, saltos BASE, meditación, cajeros arrancables, laboratorios, vehículos destacados (al escanearlos).
+- **Solo, también lo encontrado antes del mod:** tarjetas coleccionables, flamencos, intercambio de libros, doblones, armas únicas, operaciones ilegales, acrobacias, atracos, drones, desafíos de carreras, galerías de tiro, lugares de WAiNK, descubrimientos submarinos, canastas, casi todo el arte urbano, estilos y tatuajes de revistas, laboratorios, vehículos de Moses y de Randy.
+- **Solo, pero a partir de ahora:** revistas, libros y cómics, relojes, meteoritos, saltos BASE, meditación, cajeros arrancables, vehículos destacados (al escanearlos).
 - **A mano:** cajeros normales, contactos, vehículos excepcionales y el resto.
 
 Las excepciones están en la tabla.
@@ -168,7 +168,7 @@ Las excepciones están en la tabla.
 | Tarjetas coleccionables, flamencos, intercambio de libros, doblones de oro, 46 de las 100 canastas de baloncesto | ✅ al cargar la partida | ✅ automático |
 | Naufragios y tesoros de Kenton | ✅ juntos, en cuanto se encuentran todos los tesoros de un naufragio | ✅ juntos |
 | Operaciones ilegales (40) y sus cajas fuertes (40) | ✅ para los lugares que el juego da por completados | ✅ automático |
-| Variantes de armas únicas (98) | ✅ si el arma está en el inventario del personaje que juegas | ✅ al obtenerla |
+| Variantes de armas únicas (98) | ✅ si el arma está en el inventario de Jason o de Lucia | ✅ al obtenerla |
 | Revistas, libros y cómics | ✋ a mano | ✅ con el contador del juego, el más cercano en 60 m a la redonda |
 | Lugares de WAiNK, descubrimientos submarinos, canastas, estilos de Jason; casi todos: arte urbano de Ahol (103 de 112), estilos de Lucia (13 de 15), tatuajes (13 de 17) | ✅ al cargar la partida | ✅ automático |
 | El resto de esos tipos, relojes, meteoritos, objetos sin nombre | ✋ a mano. Excepciones: un tipo encontrado por completo (arte urbano, relojes, tatuajes, estilos de Lucia, cuatro series de tarjetas) y los objetos que el mod ya ha reconocido alguna vez | ✅ el más cercano en 60 m a la redonda |
@@ -181,7 +181,8 @@ Las excepciones están en la tabla.
 | Galerías de tiro (12) | ✅ al cargar, en cuanto cada recorrido tiene al menos bronce | ✅ automático |
 | Carreras (40) | ✅ un circuito entero de una vez, cuando se han ganado todas sus carreras | ✅ un circuito entero de una vez |
 | Cajeros arrancables (127) | ✋ a mano | ✅ el que acabas de arrancar |
-| Laboratorios (20) | ✋ a mano | ✅ el que acabas de completar, si estás allí |
+| Laboratorios (20), vehículos de Moses (7) y de Randy (9) | ✅ al cargar la partida | ✅ solo |
+| En parte: misiones secundarias, encuentros en la calle, abonos de gimnasio, minigolf, billar, máquinas recreativas, Inremolcables de Wyman | ✅ al cargar, los que el juego da por hechos | ✅ solo |
 | Vehículos destacados (237) | ✋ a mano: el juego solo da su número | ✅ el que acabas de escanear |
 | Cajeros normales, contactos | ✋ a mano | ✋ a mano |
 | Vehículos excepcionales, el resto | ✋ a mano | ✋ a mano |
