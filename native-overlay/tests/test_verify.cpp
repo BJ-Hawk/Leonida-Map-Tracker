@@ -48,6 +48,7 @@
 #include "../src/tile_manager.h"
 #include "../src/setup_guide.h"
 #include "../src/teleport_plan.h"
+#include "../src/family_cooldowns.h"
 #include "../src/update_check.h"
 #include "../src/ui_renderer.h"
 #include "../src/vicehook_dyn.h"
@@ -2873,7 +2874,10 @@ int main(int argc, char** argv) {
             CHECK(items.find(item.hash) == &item);
             CHECK(item.kind == 'c' || item.kind == 'g' || item.kind == 'k' || item.kind == 's' ||
                   item.kind == 'n' || item.kind == 't' || item.kind == 'r' || item.kind == 'd' ||
-                  item.kind == 'h' || item.kind == 'v' || lmap::isCounterKind(item.kind) || item.kind == 'a' || lmap::isPoolKind(item.kind));
+                  item.kind == 'h' || item.kind == 'v' || item.kind == 'o' || item.kind == 'f' ||
+                  item.kind == 'l' || item.kind == 'e' || item.kind == 'b' || item.kind == 'M' ||
+                  item.kind == 'F' || lmap::isCounterKind(item.kind) || item.kind == 'a' ||
+                  lmap::isPoolKind(item.kind));
             if (lmap::isSetKind(item.kind)) {
                 CHECK(items.sets().count(item.progressKey) == 1);
                 ++resolved;
@@ -2939,7 +2943,7 @@ int main(int argc, char** argv) {
         {
             const auto* ahol = items.pool("ahol");
             CHECK(ahol != nullptr && ahol->size() == 9);  // the others have their own marker
-            CHECK(items.pool("watch") != nullptr && items.pool("watch")->size() == 32);
+            CHECK(items.pool("watch") != nullptr && items.pool("watch")->size() == 24);
             const lmap::Marker* target = nullptr;
             for (const auto& m : st.data.mapgenie.markers) {
                 if (m.progressKey == ahol->front()) { target = &m; break; }
@@ -3056,7 +3060,7 @@ int main(int argc, char** argv) {
             // a counter reported without a position is tested below)
             const lmap::GameItem* reading = items.find(0xF00DFD81u);
             CHECK(reading != nullptr && reading->kind == 'n' && reading->progressKey == "reading");
-            CHECK(items.pool("reading") != nullptr && items.pool("reading")->size() == 60);
+            CHECK(items.pool("reading") != nullptr && items.pool("reading")->size() == 13);
             // Minimap icon rules: a category rule wins over its group's rule
             lmap::MinimapIconRules iconRules;
             CHECK(iconRules.load(assetsDir / "data" / "minimap_icons.txt"));
@@ -3115,7 +3119,7 @@ int main(int argc, char** argv) {
             CHECK(defaults.match("Unique Weapon Variant", "") != nullptr && defaults.match("Safe", "Robberies") == nullptr);
             size_t counters = 0;
             for (const auto& item : items.items()) counters += item.kind == 'n' ? 1 : 0;
-            CHECK(counters == 6);
+            CHECK(counters == 2);
 
             // Statistic ids as the game reads them: 32-bit {base, qualifier, owner}
             {
@@ -3161,7 +3165,7 @@ int main(int argc, char** argv) {
                     exactRob += item.kind == 'r' ? 1 : 0;
                     pairRob += item.kind == 'q' ? 1 : 0;
                 }
-                CHECK(exactRob == 160 && pairRob == 8);
+                CHECK(exactRob == 165 && pairRob == 8);
                 CHECK(lmap::isPoolKind('q') && !lmap::isPoolKind('r'));
                 for (const auto& item : items.items()) {
                     if (item.kind != 'q') continue;
@@ -3237,7 +3241,7 @@ int main(int argc, char** argv) {
                 CHECK(lmap::gameStatOf(*items.find(0xCBAC4A98u), stat) && stat.base == lmap::joaat("robbed") && stat.done(1));
                 for (const auto& item : items.items()) {
                     const bool read = lmap::gameStatOf(item, stat);
-                    CHECK(read == (std::string("tjmrqdhavxyu").find(item.kind) != std::string::npos));
+                    CHECK(read == (std::string("tjmrqdhavxyuofleM").find(item.kind) != std::string::npos));
                     if (item.kind == 'm') CHECK(stat.isBool && stat.base == 0xA74BEE3Du && stat.done(1) && !stat.done(0));
                 }
                 std::printf("[PASS] Activities: 42 drone routes, 13 race challenges, 12 shooting ranges\n");
@@ -3317,29 +3321,22 @@ int main(int argc, char** argv) {
                 CHECK(!rise.next(0) && rise.next(1) && !rise.next(12) && rise.next(13));
                 std::printf("[PASS] Towed ATMs: counter rises, nearest towable ATM of the path\n");
             }
-            // Labs (1.13, kind y): the game only counts the optional tasks as a whole, so a rise ticks a lab
-            // only when the player is right there. Position of the session of 15 December
+            // Labs (exact kind 'b' Discovery FlagState bit 7 locations, replacing legacy noisy 'y' sidetaskscompleted counter)
             {
-                const lmap::GameItem* lab = items.find(lmap::joaat("sidetaskscompleted"));
-                CHECK(lab != nullptr && lab->kind == 'y' && lmap::isCounterKind('y') && lmap::isCounterKind('x'));
-                const auto* pool = items.pool(lab->progressKey);
-                CHECK(pool != nullptr && pool->size() == 20);
-                lmap::GameStat stat;
-                CHECK(lmap::gameStatOf(*lab, stat) && stat.base == lmap::joaat("sidetaskscompleted") &&
-                      stat.qualifier == 0 && stat.owner == lmap::joaat("story000"));
+                CHECK(items.find(lmap::joaat("sidetaskscompleted")) == nullptr && items.pool("lab") == nullptr);
+                CHECK(lmap::isCounterKind('y') && lmap::isCounterKind('x'));
                 const lmap::CounterReach reach = lmap::counterReach('y');
-                CHECK(reach.seconds == 10 && reach.fromPath < 66.0 &&  // two labs are 66 m apart at least
-                       lmap::counterReach('x').seconds == 60);
-                CHECK(st.data.nearestKeyAlong(*pool, {{-615, 1061}, {-631, 1066}}, -631, 1066, reach.fromPlayer, reach.fromPath) == "mg:1097658");
-                // The lockup is larger than its marker: missed by 70 cm in game with a reach of 25 m
-                CHECK(st.data.nearestKeyAlong(*pool, {{-721, 943}}, -721, 943, reach.fromPlayer, reach.fromPath) == "mg:1097654");
-                // Another optional task ended a street away ticks nothing
-                CHECK(st.data.nearestKeyAlong(*pool, {{-657, 970}}, -657, 970, reach.fromPlayer, reach.fromPath).empty());
+                CHECK(reach.seconds == 10 && reach.fromPath < 66.0 && lmap::counterReach('x').seconds == 60);
+                // All 20 Kitty Litter Labs are mapped 1-to-1 via Discovery bit 7 ('b') for load-time retroactive sync
+                const lmap::GameItem* labNorth = items.find(0xE6F825A6u);   // syntheticslabnorthcrosstownlockup -> mg:1097658
+                const lmap::GameItem* labCentral = items.find(0xF71397DCu); // syntheticslabcentralcrosstownlockup -> mg:1097654
+                CHECK(labNorth != nullptr && labNorth->kind == 'b' && labNorth->progressKey == "mg:1097658");
+                CHECK(labCentral != nullptr && labCentral->kind == 'b' && labCentral->progressKey == "mg:1097654");
                 std::vector<std::string> placed;
                 lmap::GameSyncResolver labs;
-                labs.resolve(items, {lab->hash}, placed);
-                CHECK(placed.empty());
-                std::printf("[PASS] Labs: optional tasks counter, only right at a lab\n");
+                labs.resolve(items, {labNorth->hash, labCentral->hash}, placed);
+                CHECK(placed.size() == 2 && placed[0] == "mg:1097658" && placed[1] == "mg:1097654");
+                std::printf("[PASS] Labs: 20 exact Discovery bit-7 locations, ticked retroactively at load\n");
             }
             // Standout vehicles (1.39, kind u): the game's compendium counts every vehicle met and the base models among
             // them (stats studied.vehicles and studied.<2b12592f>, Save Garage); the rest are the standout vehicles.
@@ -3471,7 +3468,7 @@ int main(int argc, char** argv) {
             const std::vector<uint32_t> aholIds = poolHashes("ahol");
             const std::vector<uint32_t> watchIds = poolHashes("watch");
             CHECK(aholIds.size() == 9 && items.poolItemCount("ahol") == 9);
-            CHECK(watchIds.size() == 32 && items.poolItemCount("watch") == 32);
+            CHECK(watchIds.size() == 24 && items.poolItemCount("watch") == 24);
             const std::filesystem::path learnedPath = std::filesystem::temp_directory_path() / "leonidanativemap_learned_test.txt";
             std::filesystem::remove(learnedPath);
             {
@@ -3528,12 +3525,12 @@ int main(int argc, char** argv) {
             catchUp.resolve(items, watchAllButOne, caught, nullptr);
             CHECK(caught.empty());
             catchUp.resolve(items, {watchIds.back()}, caught, nullptr);
-            CHECK(caught.size() == 32 && caught == *items.pool("watch"));
+            CHECK(caught.size() == 24 && caught == *items.pool("watch"));
             caught.clear();
             catchUp.resolve(items, watchIds, caught, nullptr);
             CHECK(caught.empty());
-            // ...never for a pool with fewer ids than markers
-            CHECK(items.poolItemCount("reading") < items.pool("reading")->size());
+            // ...never for a pool with fewer ids than markers (and a category counter for the unknown ids)
+            CHECK(items.poolItemCount("reading") < items.pool("reading")->size() && items.hasCategoryCounter("reading"));
             catchUp.resolve(items, poolHashes("reading"), caught, nullptr);
             CHECK(caught.empty());
             // Found before the mod: a scan is ticked at load by its own marker (The Wonder Whale), and a pair
@@ -3545,11 +3542,11 @@ int main(int argc, char** argv) {
             // A category counter reported without a position means the whole category is found
             uint32_t catId = 0;
             for (const auto& item : items.items()) {
-                if (item.kind == 'n' && item.progressKey == "cat_37aacdeb") catId = item.hash;
+                if (item.kind == 'n' && item.progressKey == "meteorite") catId = item.hash;
             }
-            CHECK(catId == 0x37AACDEBu);
+            CHECK(catId == 0x364E85A0u);
             catchUp.resolve(items, {catId}, caught, nullptr);
-            CHECK(caught.size() == 24 && caught == *items.pool("cat_37aacdeb"));
+            CHECK(caught.size() == 304 && caught == *items.pool("meteorite"));
             caught.clear();
             catchUp.resolve(items, {catId}, caught, nullptr);
             CHECK(caught.empty());
@@ -5622,6 +5619,120 @@ int main(int argc, char** argv) {
         VirtualFree(heap, 0, MEM_RELEASE);
         VirtualFree(base, 0, MEM_RELEASE);
         std::printf("[PASS] Map cursor of the game: read from its place, on a still map too\n");
+    }
+
+    // Save-sync: F00DFD81 reading sub-pool inclusion, shipped b/M/F rules, multi-signal resyncUnticks,
+    // and SEH-guarded Cooldowns.FamilyCooldowns SwissTable reader
+    {
+        // 1. F00DFD81 (reading) categoryPoolKeys includes reading_conspiracy_prepper (fixes Foiled 2 mg:1091840 @ (-1502, 2989))
+        lmap::GameItemMap shippedItems;
+        CHECK(shippedItems.load(assetsDir / "data" / "game_items.txt"));
+        const auto readingMerged = shippedItems.categoryPoolKeys("reading");
+        CHECK(std::find(readingMerged.begin(), readingMerged.end(), "mg:1091840") != readingMerged.end());
+        CHECK(std::find(readingMerged.begin(), readingMerged.end(), "mg:1101565") != readingMerged.end());
+        lmap::MapDataStore checkStore;
+        checkStore.loadAll(assetsDir);
+        double foiledDist = 0.0;
+        const std::string foiledHit = checkStore.nearestUncollectedKey(readingMerged, -1502.0, 2989.0, 60.0, &foiledDist);
+        CHECK(foiledHit == "mg:1091840" && foiledDist < 5.0);
+        // Completing F00DFD81 ('n' reading) completes both reading and reading_conspiracy_prepper
+        lmap::GameSyncResolver catRes;
+        std::vector<std::string> catDoneKeys;
+        catRes.resolve(shippedItems, {0xF00DFD81u}, catDoneKeys);
+        CHECK(std::find(catDoneKeys.begin(), catDoneKeys.end(), "mg:1091840") != catDoneKeys.end());
+        CHECK(std::find(catDoneKeys.begin(), catDoneKeys.end(), "mg:1101565") != catDoneKeys.end());
+
+        // 2. Shipped 'b' (Discovery bit 7), 'M' (highestmedal qual=0, owner=hash, min=1), and 'F' (FamilyCooldowns) rules
+        size_t countB = 0, countM = 0, countF = 0, dumpsterRules = 0;
+        uint32_t dumpsterStage0SynHash = 0, dumpsterStage1SynHash = 0, dumpsterStage2SynHash = 0;
+        for (const auto& gi : shippedItems.items()) {
+            if (gi.kind == 'b') {
+                ++countB;
+                CHECK(gi.statOwner != 0);
+            } else if (gi.kind == 'M') {
+                ++countM;
+                lmap::GameStat ms;
+                CHECK(lmap::gameStatOf(gi, ms));
+                CHECK(ms.base == lmap::joaat("highestmedal") && ms.qualifier == 0u &&
+                      ms.owner == (gi.statOwner ? gi.statOwner : gi.hash) && ms.minimum == 1u && !ms.isBool);
+            } else if (gi.kind == 'F') {
+                ++countF;
+                if (gi.statOwner == 0x3A4319F1u) {
+                    ++dumpsterRules;
+                    CHECK(gi.familyCategory == 1u);
+                    if (gi.familyVariation == 0) dumpsterStage0SynHash = gi.hash;
+                    if (gi.familyVariation == 1) dumpsterStage1SynHash = gi.hash;
+                    if (gi.familyVariation == 2) dumpsterStage2SynHash = gi.hash;
+                }
+            }
+        }
+        CHECK(countB == 66 && countM == 6 && countF == 32 && dumpsterRules == 3);
+        CHECK(dumpsterStage0SynHash != 0 && dumpsterStage1SynHash != 0 && dumpsterStage2SynHash != 0);
+        CHECK(dumpsterStage0SynHash != dumpsterStage1SynHash && dumpsterStage1SynHash != dumpsterStage2SynHash);
+
+        // Multi-signal resyncUnticks safety: if 'M' (0xCC35FE30 -> mg:919607 + mg:918190) is found while 'b' (0x1B32E06F -> mg:918190) is notFound, mg:918190 stays kept!
+        const auto unticked = lmap::resyncUnticks(shippedItems, {0xCC35FE30u}, {0x1B32E06Fu}, nullptr, {});
+        CHECK(std::find(unticked.begin(), unticked.end(), "mg:918190") == unticked.end());
+
+        // 3. SEH-guarded readExhaustedFamilyCooldowns on pretend game memory image (RVA 0x07BD6130..0x07BD6138)
+        {
+            constexpr size_t kImgSize = 0x07CE0000;
+            auto* img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kImgSize, MEM_RESERVE, PAGE_READWRITE));
+            auto* grpMem = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+            CHECK(img && grpMem);
+            CHECK(VirtualAlloc(img + 0x07BD6000, 0x1000, MEM_COMMIT, PAGE_READWRITE) != nullptr);
+
+            // Empty table first
+            uint32_t gCount = 0, eCount = 0;
+            uint64_t gPtr = 0;
+            std::memcpy(img + 0x07BD6130, &gCount, 4);
+            std::memcpy(img + 0x07BD6134, &eCount, 4);
+            std::memcpy(img + 0x07BD6138, &gPtr, 8);
+            std::vector<lmap::FamilyCooldownEntry> exhausted;
+            CHECK(lmap::readExhaustedFamilyCooldowns(img, lmap::kKnownGameBuild, exhausted) && exhausted.empty());
+            CHECK(!lmap::readExhaustedFamilyCooldowns(img, 999u, exhausted));  // wrong build gated off
+
+            // Populate 1 SwissTable group (stride 0x110) with:
+            // slot 0: occupied (ctrl=0x12), dumpsterped (0x3A4319F1), var=0, cat=1 (Story Stage 0), expire=0xFFFFFFFF
+            // slot 1: occupied (ctrl=0x34), dumpsterped (0x3A4319F1), var=2, cat=2 (Spawn Location #2!), expire=0xFFFFFFFF
+            // slot 2: occupied (ctrl=0x56), touristphoto (0xD9D7F78E), var=0, cat=0, expire=12345 (NOT permanent -> ignored)
+            // slot 3..15: empty (ctrl=0x80)
+            std::memset(grpMem, 0x80, 16);
+            grpMem[0] = 0x12;
+            grpMem[1] = 0x34;
+            grpMem[2] = 0x56;
+            auto writeSlot = [&](size_t slot, uint32_t fam, uint8_t cat, uint8_t var, uint32_t exp) {
+                const uint64_t key64 = (static_cast<uint64_t>(fam) << 16) | (static_cast<uint64_t>(cat) << 8) | var;
+                std::memcpy(grpMem + 0x10 + slot * 0x10, &key64, 8);
+                std::memcpy(grpMem + 0x10 + slot * 0x10 + 8, &exp, 4);
+            };
+            writeSlot(0, 0x3A4319F1u, 1u, 0u, 0xFFFFFFFFu);
+            writeSlot(1, 0x3A4319F1u, 2u, 2u, 0xFFFFFFFFu);
+            writeSlot(2, 0xD9D7F78Eu, 0u, 0u, 12345u);
+
+            gCount = 1; eCount = 3; gPtr = reinterpret_cast<uint64_t>(grpMem);
+            std::memcpy(img + 0x07BD6130, &gCount, 4);
+            std::memcpy(img + 0x07BD6134, &eCount, 4);
+            std::memcpy(img + 0x07BD6138, &gPtr, 8);
+
+            CHECK(lmap::readExhaustedFamilyCooldowns(img, lmap::kKnownGameBuild, exhausted));
+            CHECK(exhausted.size() == 2);
+            // Stage 0 (var=0, cat=1) matches!
+            CHECK(lmap::matchesFamilyCooldown(exhausted, 0x3A4319F1u, 0, 1u));
+            // Stage 2 (var=2, cat=1) MUST NOT false-match Spawn Location #2 (var=2, cat=2)!
+            CHECK(!lmap::matchesFamilyCooldown(exhausted, 0x3A4319F1u, 2, 1u));
+            // Temporary cooldown (expire=12345) was ignored!
+            CHECK(!lmap::matchesFamilyCooldown(exhausted, 0xD9D7F78Eu, lmap::kFamilyCooldownAnyVariation, 0u));
+
+            // Fault-safety check: unmapped group pointer fails cleanly via SEH without crashing
+            const uint64_t badPtr = reinterpret_cast<uint64_t>(img + 0x01000000);  // reserved, uncommitted page
+            std::memcpy(img + 0x07BD6138, &badPtr, 8);
+            CHECK(!lmap::readExhaustedFamilyCooldowns(img, lmap::kKnownGameBuild, exhausted));
+
+            VirtualFree(grpMem, 0, MEM_RELEASE);
+            VirtualFree(img, 0, MEM_RELEASE);
+        }
+        std::printf("[PASS] F00DFD81 reading sub-pool, b/M/F Stranger sync, and SEH FamilyCooldowns verified\n");
     }
 
     {
