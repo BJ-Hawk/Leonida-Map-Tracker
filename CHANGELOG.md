@@ -8,6 +8,7 @@ Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaN
 - **Les marqueurs ne passent plus par-dessus les menus de la carte** (VISE 1.0 ou plus récent) : colonne des catégories, liste des missions, fiche et actions du jeu. Par BJ-Hawk (pull request 31).
 - **Fiches en russe** : les titres et descriptions des 5 007 marqueurs sont traduits, avec l'aide d'une IA. Merci à psih13 (pull request 33).
 - **Chinois simplifié complet** : les titres et descriptions des 5 007 marqueurs MapGenie et les 29 quartiers sont traduits, et les textes du menu sont revus. Par [MrHuangJser](https://github.com/MrHuangJser) (pull request 35).
+- **Survol des marqueurs plus fiable sur la carte en pause**, à la souris et à la manette : zones de survol plus larges sur les repères du jeu, et la fiche suit mieux la souris quand on fait glisser la carte. Par MrHuangJser (pull request 36).
 
 ## 1.48 — 28 décembre 2026
 
