@@ -187,10 +187,25 @@ std::vector<std::string> Translations::availableCodes(const std::filesystem::pat
     for (std::filesystem::directory_iterator it(langDir, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec) || it->path().extension() != L".txt") continue;
         const std::string code = asciiCode(it->path().stem().wstring());  // other names: ignored
+#ifndef _MSC_VER
+        // PengVIn: the mod draws its letters one by one there, with fonts that have none of these languages'
+        if (rightToLeft(std::wstring(code.begin(), code.end()))) continue;
+#endif
         if (!code.empty()) codes.push_back(code);
     }
     std::sort(codes.begin(), codes.end());
     return codes;
+}
+
+bool rightToLeft(const std::wstring& locale) {
+    if (locale.size() < 2 || (locale.size() > 2 && locale[2] != L'-' && locale[2] != L'_')) return false;
+    const auto low = [](wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c + 32) : c; };
+    const std::wstring lang{low(locale[0]), low(locale[1])};
+    return lang == L"ar" || lang == L"he" || lang == L"fa" || lang == L"ur";
+}
+
+std::wstring leftToRightRun(const std::wstring& text) {
+    return text.empty() ? text : L"\x202A" + text + L"\x202C";  // LEFT-TO-RIGHT EMBEDDING … POP DIRECTIONAL FORMATTING
 }
 
 std::wstring copyLabel(const std::wstring& format, const std::wstring& months, const std::string& stamp) {

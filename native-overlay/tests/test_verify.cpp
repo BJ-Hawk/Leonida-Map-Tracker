@@ -3871,7 +3871,7 @@ int main(int argc, char** argv) {
         st.padMenuOpen = true;
         for (int style = 0; style < lmap::Config::kIconStyles; ++style) {
             st.cfg.iconStyle = style;
-            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl"}) {
+            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "ar"}) {
                 st.texts.load(assetsDir / "data" / "lang", lang);
                 st.padMenuRow = style % lmap::kPadRows;
                 st.padCat = style % 2 ? -1 : 0;
@@ -4823,7 +4823,7 @@ int main(int argc, char** argv) {
         st.setupMarkers = lmap::kMarkersCreate;
         st.setupFilterName = L"Mon filtre";
         st.toastTimer = 0.0;
-        for (const char* lang : {"en", "fr", "ru", "zh", "de", "es", "pt-BR", "it", "pl"}) {
+        for (const char* lang : {"en", "fr", "ru", "zh", "de", "es", "pt-BR", "it", "pl", "ar"}) {
             st.setLanguage(lang);
             for (int i = 0; i < static_cast<int>(Step::Count); ++i) {
                 st.setupStep = i;
@@ -4842,6 +4842,37 @@ int main(int argc, char** argv) {
             }
         }
         st.setupOpen = false;
+
+        // Written from right to left: the cards and the tabs, to be looked at
+        {
+            CHECK(lmap::rightToLeft(L"ar-SA") && lmap::rightToLeft(L"ar") && lmap::rightToLeft(L"HE") && lmap::rightToLeft(L"fa_IR"));
+            CHECK(!lmap::rightToLeft(L"") && !lmap::rightToLeft(L"en-US") && !lmap::rightToLeft(L"arn") && !lmap::rightToLeft(L"fr"));
+            const auto savedTab = st.activeTab;
+            const auto savedPin = st.pinnedMarker;
+            const auto savedSource = st.cfg.source;
+            st.cfg.source = lmap::MapSource::MapGenie;
+            st.setLanguage("ar");
+            CHECK(lmap::rightToLeft(st.texts.locale()));
+            CHECK(lmap::leftToRightRun(L"3.06 km") == L"\x202A" L"3.06 km\x202C" && lmap::leftToRightRun(L"").empty());
+            wchar_t coords[96];
+            std::swprintf(coords, 96, st.texts.text("ui.coords_0f_0f_ls"), 240.0, -2468.0, L"x");
+            CHECK(std::wstring(coords).find(L"\x202A" L"240, -2468\x202C") != std::wstring::npos);
+            for (const char* key : {"mg:1099645", "mg:1089713", "mg:1091187", "mg:1090268"}) {
+                st.pinnedMarker = st.data.refOf(key);
+                CHECK(st.pinnedMarker.valid());
+                ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
+                saveShot(d2dCtx.Get(), rt.Get(), std::string("arabe-fiche-") + (key + 3));
+            }
+            for (const auto tab : {lmap::MenuTab::Filters, lmap::MenuTab::Search, lmap::MenuTab::Progress, lmap::MenuTab::Settings}) {
+                st.activeTab = tab;
+                ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
+                saveShot(d2dCtx.Get(), rt.Get(), "arabe-onglet-" + std::to_string(static_cast<int>(tab)));
+            }
+            st.activeTab = savedTab;
+            st.pinnedMarker = savedPin;
+            st.cfg.source = savedSource;
+            st.setLanguage("pl");  // as the pages above left it
+        }
 
         // The 100% tab: the figures of a real game, a line clicked, the player's filters back untouched
         {
@@ -6951,7 +6982,7 @@ int main(int argc, char** argv) {
             }
         }
         CHECK(settings() == atFirst);
-        for (const std::string lang : {"en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "fr"}) {  // the version beside each title
+        for (const std::string lang : {"en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "fr", "ar"}) {  // the version beside each title
             st.texts.load(assetsDir / "data" / "lang", lang);
             draw();
             saveShot(d2dCtx.Get(), rt.Get(), "reglages-version-" + lang);
@@ -7116,7 +7147,7 @@ int main(int argc, char** argv) {
                 const lmap::Translations savedTexts = st.texts;
                 st.texts.load(assetsDir / "data" / "lang", "en");
                 const std::wstring english = st.texts.text("ui.note_edit");
-                for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl"}) {
+                for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "ar"}) {
                     st.texts.load(assetsDir / "data" / "lang", lang);
                     CHECK((st.texts.text("ui.note_edit") == english) == (lang == "en"));
                     st.card.index = 1;
@@ -7261,7 +7292,7 @@ int main(int argc, char** argv) {
             CHECK(st.progressCopies.size() == 5 && st.progressCopies[0].beforeRestore() && st.progressCopies[0].collected.size() == 33);
             CHECK(st.restoreArmed < 0 && st.restoreOpen);
             const lmap::Translations savedTexts = st.texts;
-            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl"}) {
+            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "ar"}) {
                 st.texts.load(assetsDir / "data" / "lang", lang);
                 const std::wstring months = st.texts.text("ui.restore_months");
                 CHECK(std::count(months.begin(), months.end(), L'|') == 11);
@@ -7334,7 +7365,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < static_cast<int>(st.data.mapgenie.markers.size()); ++i) {
                 if (st.data.mapgenie.markers[i].catIndex >= 0) { st.pinnedMarker = {lmap::MapSource::MapGenie, i}; break; }
             }
-            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl"}) {
+            for (const std::string lang : {"fr", "en", "de", "ru", "zh", "es", "pt-BR", "it", "pl", "ar"}) {
                 st.texts.load(assetsDir / "data" / "lang", lang);
                 draw();
                 saveShot(d2dCtx.Get(), rt.Get(), "manette-carte-" + lang);
@@ -7378,7 +7409,7 @@ int main(int argc, char** argv) {
             CHECK(theme(style));
             CHECK(!st.visiblePins.empty());
             const std::string n = std::to_string(style);
-            for (const std::string lang : {"fr", "en", "ru", "zh", "de", "es", "pt-BR", "it", "pl"}) {
+            for (const std::string lang : {"fr", "en", "ru", "zh", "de", "es", "pt-BR", "it", "pl", "ar"}) {
                 st.texts.load(assetsDir / "data" / "lang", lang);
                 draw();
                 saveShot(d2dCtx.Get(), rt.Get(), "theme-" + n + "-reglages-" + lang);

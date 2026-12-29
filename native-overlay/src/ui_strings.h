@@ -64,6 +64,12 @@ private:
     mutable std::unordered_map<std::string, std::wstring> m_unknown;
 };
 
+// A Windows locale written from right to left: Arabic, Hebrew, Persian, Urdu ("ar-SA", "he", "fa_IR").
+bool rightToLeft(const std::wstring& locale);
+// A figure and its unit or sign ("3.06 km", "+10m", "-2468") inside a text read from right to left: marked so that
+// it keeps its own order, "3.06 km" and not "km 3.06".
+std::wstring leftToRightRun(const std::wstring& text);
+
 // The file for a Windows language name ("pt-BR", then "pt"), else "en".
 std::string chooseLanguageFor(const std::filesystem::path& langDir, const std::wstring& windowsLanguage);
 // "{month} {day}, start of the day" and "20261221" or "20261223-140512": the copy's day (and {time}) in the

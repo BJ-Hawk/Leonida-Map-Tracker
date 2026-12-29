@@ -297,11 +297,15 @@ struct IDWriteFontCollection : IUnknown {};
 
 struct IDWriteInlineObject : IUnknown {};
 
+// Always from left to right here: no language written the other way is offered (Translations::availableCodes)
+enum DWRITE_READING_DIRECTION { DWRITE_READING_DIRECTION_LEFT_TO_RIGHT = 0, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT = 1 };
+
 struct IDWriteTextFormat : IUnknown {
     HRESULT SetTextAlignment(DWRITE_TEXT_ALIGNMENT a) {
         align = a;
         return S_OK;
     }
+    HRESULT SetReadingDirection(DWRITE_READING_DIRECTION) { return S_OK; }
     HRESULT SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT a) {
         paragraph = a;
         return S_OK;

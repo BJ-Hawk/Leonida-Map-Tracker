@@ -93,6 +93,9 @@ private:
     std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>*, kFonts> fontSlots();
     Microsoft::WRL::ComPtr<IDWriteTextFormat> m_lookFonts[kUiLooks][kFonts];
     std::wstring m_fontLocale;
+    bool m_rtl = false;  // m_fontLocale is read from right to left
+    // A figure with its unit or sign, in the order it is written whatever the language
+    std::wstring figure(const std::wstring& text) const { return m_rtl ? leftToRightRun(text) : text; }
     bool m_fontsBuilt = false;
 
     Microsoft::WRL::ComPtr<ID2D1Factory1> m_d2dFactory;
