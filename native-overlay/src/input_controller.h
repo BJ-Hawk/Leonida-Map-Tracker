@@ -207,7 +207,7 @@ private:
     KeyPress m_prevSyncMinusKey;
     KeyPress m_prevSyncPlusKey;
     KeyWays m_waysMenu;
-    std::optional<uint64_t> m_mapMenuTick;
+    std::optional<uint64_t> m_localMenuTick;
     KeyWays m_waysOverlay;
     KeyWays m_waysCollect;
     KeyWays m_waysTeleport;

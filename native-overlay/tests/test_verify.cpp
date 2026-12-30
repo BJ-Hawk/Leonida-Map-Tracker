@@ -5289,6 +5289,41 @@ int main(int argc, char** argv) {
         frame(33, true);   // a fresh gameplay tap still works
         CHECK(view->menuOpen);
         std::puts("[PASS] A replayed map key cannot reopen the menu in gameplay");
+
+        view->gamePaused = true;  // another pause tab, with no map
+        frame(34, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        frame(34, false);
+        view->gamePaused = false;
+        frame(35, true);
+        CHECK(!view->menuOpen && !bridge.toggleMenuRequested);
+        frame(36, false);
+        frame(37, true);
+        CHECK(view->menuOpen);
+
+        // The key can arrive before the first 250 ms of stalled telemetry mark the game paused.
+        frame(38, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        view->gamePaused = true;
+        frame(38, false);
+        view->gamePaused = false;
+        frame(48, true);   // the overlay missed the first few resumed ticks
+        CHECK(!view->menuOpen && !bridge.toggleMenuRequested);
+        frame(49, true);
+        CHECK(view->menuOpen);
+        std::puts("[PASS] Leaving any pause tab drains the delayed VISE menu key once");
+
+        view->viseFound = false;
+        view->gamePaused = true;
+        frame(50, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        view->gamePaused = false;
+        frame(51, true);
+        CHECK(view->menuOpen);
+        std::puts("[PASS] The pause replay guard leaves standalone ViceHook input alone");
     }
 
     {
