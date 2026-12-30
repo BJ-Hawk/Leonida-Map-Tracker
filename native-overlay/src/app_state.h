@@ -474,7 +474,7 @@ struct OverlayAppState {
         const bool managed = nativePauseMap() && !drawMissingPins;
         if (!managed && gamePinIds.empty()) return PinLayer::Overlay;
         const auto id = std::hash<std::string>{}(m.progressKey);
-        // A dot does not tell what is there: the mod's icon stays (#42)
+        // Nothing is seen there on the pause map: the mod's icon stays (#42)
         if (gamePinIds.contains(id)) return !managed && dotPinIds.contains(id) ? PinLayer::Overlay : PinLayer::Game;
         if (waitingPins) {
             const auto* p = pauseSelection.point(pauseSelection.indexFor(id));

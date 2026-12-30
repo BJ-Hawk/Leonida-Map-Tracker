@@ -195,7 +195,7 @@ struct SharedBridge {
     struct GamePin {
         uint64_t markerId;
         float x, y;
-        bool dot = false;  // no picture, neither VISE's nor the game's: a small coloured dot on the pause map
+        bool dot = false;  // no picture, neither VISE's nor the game's: a dot on the minimap, nothing seen on the pause map
         bool operator==(const GamePin&) const = default;
     };
     struct PinEdit {

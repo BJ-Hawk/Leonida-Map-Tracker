@@ -4,7 +4,7 @@ Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaN
 
 ## Prochaine version
 
-- **Avec ViceHook seul, des icônes ne disparaissent plus de la carte en pause quand on s'en approche** (mini-carte sur « Repères du jeu ») : coffres jaunes, magazines, sports, commerces… Le jeu n'y met qu'un petit point de couleur, l'icône du mod reste maintenant affichée. Avec VISE, rien ne change. Merci à [hbrar0066](https://github.com/hbrar0066) (issue 42).
+- **Avec ViceHook seul, des icônes ne disparaissent plus de la carte en pause quand on s'en approche** (mini-carte sur « Repères du jeu ») : coffres jaunes, magazines, sports, commerces… Le jeu n'y dessine rien de visible sur la carte ; l'icône du mod reste maintenant affichée. Avec VISE, rien ne change. Merci à [hbrar0066](https://github.com/hbrar0066) (issue 42).
 - **Le menu du mod ne se rouvre plus tout seul en quittant le menu pause**, quel que soit l'onglet (VISE). Par [BJ-Hawk](https://github.com/BJ-Hawk) (pull request 40).
 - **En arabe, le nom anglais est écrit à côté du nom arabe** pour les lieux, les personnes et les marques ; sur la fiche, il est en dessous. Les 29 quartiers sont traduits. Par [hasanmdaraty](https://github.com/hasanmdaraty) (pull request 41).
 
