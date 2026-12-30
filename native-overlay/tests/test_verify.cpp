@@ -4868,6 +4868,16 @@ int main(int argc, char** argv) {
                 ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
                 saveShot(d2dCtx.Get(), rt.Get(), std::string("arabe-fiche-") + (key + 3));
             }
+            {
+                const int look = st.cfg.iconStyle;  // the second name must be read on every theme
+                for (int s = 0; s < lmap::kUiLooks; ++s) {
+                    st.cfg.iconStyle = s;
+                    st.pinnedMarker = st.data.refOf("mg:919045");
+                    ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
+                    saveShot(d2dCtx.Get(), rt.Get(), "arabe-theme-" + std::to_string(s));
+                }
+                st.cfg.iconStyle = look;
+            }
             const auto* both = st.data.getMarker(st.data.refOf("mg:919045"));
             CHECK(both->translatedPart() > 10 && both->displayTitle().substr(both->translatedPart()) == L" (" + both->wtitle + L")");
             const auto savedQuery = st.searchW;

@@ -2039,7 +2039,7 @@ void UiRenderer::renderDetailCard(ID2D1DeviceContext* dc, OverlayAppState& st, I
     dc->DrawText(title.c_str(), static_cast<UINT32>(translated ? translated : title.size()), m_fontTitle.Get(),
                  D2D1::RectF(x0 + 34.0f, y + 16.0f, x1 - 24.0f, y + 38.0f), m_brush.Get());
     if (translated) {
-        m_brush->SetColor(rgba(0xD8E4F5, 0.95f));
+        m_brush->SetColor(rgba(0xC8D6EA, 1.0f));
         dc->DrawText(m->wtitle.c_str(), static_cast<UINT32>(m->wtitle.size()), m_fontSmall.Get(),
                      D2D1::RectF(x0 + 34.0f, y + 40.0f, x1, y + 56.0f), m_brush.Get());
         y += 17.0f;
