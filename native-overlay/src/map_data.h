@@ -89,6 +89,11 @@ struct Marker {
     bool revealed = false;
 
     const std::wstring& displayTitle() const { return wtitleLocal.empty() ? wtitle : wtitleLocal; }
+    // "<translated> (<English>)", as the Arabic titles: the length of the translated part, 0 for any other title
+    size_t translatedPart() const {
+        const std::wstring both = L" (" + wtitle + L")";
+        return !wtitle.empty() && wtitleLocal.size() > both.size() && wtitleLocal.ends_with(both) ? wtitleLocal.size() - both.size() : 0;
+    }
     const std::wstring& displayDescription() const { return !wnoteOwn.empty() ? wnoteOwn : guideText(); }
     const std::wstring& guideText() const { return wdescLocal.empty() && !hideData ? wdesc : wdescLocal; }
 };
@@ -360,6 +365,7 @@ private:
     static bool setEdit(Marker& m, const MarkerEdit* edit);  // true: its place changed
     void applyDistrictLanguage(const std::string& code);
     std::string m_markerLangCode;
+    std::unordered_map<std::string, std::wstring> m_districtNames;  // "districts" of markers.<code>.json
     mutable std::unordered_map<std::string, MarkerRef> m_keyIndex;  // built on first use
     mutable std::unordered_map<std::string, std::vector<std::string>> m_twinKeys;
     mutable bool m_twinIndexBuilt = false;

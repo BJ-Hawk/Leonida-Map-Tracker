@@ -158,6 +158,10 @@ def check(data_dir):
             elif fields[0] in seen:
                 findings.append(("ERROR", str(links), f"line {number}: {fields[0]} is there twice"))
             seen.add(fields[0])
+    district_names = None
+    if (data_dir / "districts.txt").exists():
+        lines = (data_dir / "districts.txt").read_text(encoding="utf-8-sig").splitlines()
+        district_names = {line.split("|")[0].strip() for line in lines if "|" in line and not line.startswith("#")}
     for path in marker_files:
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -168,6 +172,12 @@ def check(data_dir):
             findings.append(("ERROR", str(path), "invalid JSON: the file must be one object"))
             continue
         check_marker_texts(findings, path, data, known_ids, "mapgenie.json")
+        names = data.get("districts", {})
+        if not isinstance(names, dict):
+            findings.append(("ERROR", str(path), "\"districts\" must be an object"))
+        elif district_names is not None:
+            findings += [("ERROR", str(path), f"unknown district {name} (not in districts.txt)")
+                         for name in names if name not in district_names]
         if "gamersky" in data:
             if isinstance(data["gamersky"], dict):
                 check_marker_texts(findings, path, data["gamersky"], gamersky_ids, "gamersky.json")

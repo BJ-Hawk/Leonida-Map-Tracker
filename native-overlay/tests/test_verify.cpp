@@ -4862,17 +4862,24 @@ int main(int argc, char** argv) {
             wchar_t coords[96];
             std::swprintf(coords, 96, st.texts.text("ui.coords_0f_0f_ls"), 240.0, -2468.0, L"x");
             CHECK(std::wstring(coords).find(L"\x202A" L"240, -2468\x202C") != std::wstring::npos);
-            for (const char* key : {"mg:1099645", "mg:1089713", "mg:1091187", "mg:1090268"}) {
+            for (const char* key : {"mg:1099645", "mg:1089713", "mg:1091187", "mg:1090268", "mg:919045", "mg:1091741", "mg:919560"}) {
                 st.pinnedMarker = st.data.refOf(key);
                 CHECK(st.pinnedMarker.valid());
                 ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
                 saveShot(d2dCtx.Get(), rt.Get(), std::string("arabe-fiche-") + (key + 3));
             }
+            const auto* both = st.data.getMarker(st.data.refOf("mg:919045"));
+            CHECK(both->translatedPart() > 10 && both->displayTitle().substr(both->translatedPart()) == L" (" + both->wtitle + L")");
+            const auto savedQuery = st.searchW;
+            st.searchW = L"Gellhorn Raceway";  // long names, found by the English one too
             for (const auto tab : {lmap::MenuTab::Filters, lmap::MenuTab::Search, lmap::MenuTab::Progress, lmap::MenuTab::Settings}) {
                 st.activeTab = tab;
+                if (tab == lmap::MenuTab::Search) st.showToast(st.data.getMarker(st.data.refOf("mg:919045"))->displayTitle());
                 ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
                 saveShot(d2dCtx.Get(), rt.Get(), "arabe-onglet-" + std::to_string(static_cast<int>(tab)));
             }
+            st.toastTimer = 0.0;
+            st.searchW = savedQuery;
             st.activeTab = savedTab;
             st.pinnedMarker = savedPin;
             st.cfg.source = savedSource;
@@ -5129,6 +5136,15 @@ int main(int argc, char** argv) {
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn > 15);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map");
+                    st.setLanguage("ar");  // both names, from markers.ar.json
+                    CHECK(std::all_of(st.data.districts.begin(), st.data.districts.end(), [](const auto& d) {
+                        return d.displayName().size() > d.wname.size() + 3 && d.displayName().ends_with(L" (" + d.wname + L")");
+                    }));
+                    lookFrom(1.080f / 5.7f);
+                    CHECK(st.districtNamesDrawn > 5);
+                    saveShot(d2dCtx.Get(), rt.Get(), "arabe-quartiers");
+                    st.setLanguage("fr");
+                    CHECK(st.data.districts[0].displayName() == st.data.districts[0].wname);
                     lookFrom(1.080f / 5.7f);  // the game's own farthest view: 5.7 km from top to bottom
                     CHECK(st.districtNamesDrawn > 5);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map_farthest");
