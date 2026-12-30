@@ -1364,6 +1364,14 @@ int main() {
         CHECK(map.occupied(1) && map.occupied(2));
     }
     CHECK(!removes && !ownerChecks && world.size() == 2 && map.liveCount() == 2);
+    {
+        // Without VISE, a blip with no sprite is a dot: said to the overlay, which keeps its icon (#42)
+        lmap::BlipTracker plain;
+        plain.track(1, 11, a, 17, 0, 0, {}, 0, {}, false, true);
+        plain.track(2, 22, b, -33);
+        const auto shown = plain.gamePins();
+        CHECK(shown.size() == 2 && shown[0].dot && !shown[1].dot);
+    }
     std::puts("[PASS] 1000 refreshes under alternating scripts keep both pins without duplicates");
 
     script = 2;

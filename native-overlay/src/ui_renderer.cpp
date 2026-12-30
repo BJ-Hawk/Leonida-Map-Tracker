@@ -545,7 +545,8 @@ static void projectCandidates(OverlayAppState& st, const Dataset& ds, const std:
             ? projectIndexedPin(st, ds, i, indices[i], margin, pin)
             : projectMapPin(st, ds, i, margin, pin);
         if (layer == OverlayAppState::PinLayer::Hidden) continue;
-        if (!st.mapMask.hidesPin(pin.sx, pin.sy, layer != OverlayAppState::PinLayer::Overlay)) st.visiblePins.push_back(pin);
+        const bool blip = layer != OverlayAppState::PinLayer::Overlay || (!st.dotPinIds.empty() && st.underGameBlip(ds.markers[i]));
+        if (!st.mapMask.hidesPin(pin.sx, pin.sy, blip)) st.visiblePins.push_back(pin);
         if (layer == OverlayAppState::PinLayer::Overlay)
             draw(ds, ds.markers[i], pin.ref, pin.sx, pin.sy, pin.collected);
     }
@@ -663,7 +664,7 @@ void UiRenderer::renderNativeMapPins(ID2D1DeviceContext* dc, OverlayAppState& st
 
     // Draw Hovered marker & tooltip on top
     if (st.hoveredMarker.valid() && st.hoveredMarker != st.pinnedMarker) {
-        if (const Marker* m = st.data.getMarker(st.hoveredMarker); m && !st.underGameBlip(*m)) {
+        if (const Marker* m = st.data.getMarker(st.hoveredMarker); m && !st.gameDraws(*m)) {
             float sx = 0, sy = 0;
             if (st.projectPausePin(*m, sx, sy)) {
                 const Category* cat = st.data.getCategory(st.hoveredMarker);
@@ -691,7 +692,7 @@ void UiRenderer::renderNativeMapPins(ID2D1DeviceContext* dc, OverlayAppState& st
         if (const Marker* m = st.data.getMarker(st.pinnedMarker)) {
             float sx = 0, sy = 0;
             if (st.projectPausePin(*m, sx, sy)) {
-                const bool gameIcon = st.underGameBlip(*m);
+                const bool gameIcon = st.gameDraws(*m);
                 // Overlay normally projects to the ground. A published Game blip is already raised.
                 if (gameIcon && !st.nativePauseMap()) sy -= st.viewH * MapPinView::anchorLift;
                 bool onScreen = (sx >= 16.0f && sx <= st.viewW - 16.0f && sy >= 16.0f && sy <= st.viewH - 16.0f);
@@ -1966,12 +1967,14 @@ void UiRenderer::renderDetailCard(ID2D1DeviceContext* dc, OverlayAppState& st, I
     const bool hasPhoto = !vague && !writing && !st.card.photos.empty();
     const float room = st.viewH - 58.0f - 12.0f;
     const bool low = room < 444.0f;  // a low screen: without the row that aligns the map, seldom used
+    const size_t translated = m->translatedPart();  // two names: the English one under the other, or it would be cut
+    const float header = translated ? 113.0f : 96.0f;
     const float bottomReserved = !st.menuOpen ? 34.0f : writing ? 76.0f : low ? 112.0f : 144.0f;
     float photoH = hasPhoto ? std::floor((cardW - 28.0f) * 9.0f / 16.0f) : 0.0f;
     float cardH = !st.menuOpen ? (hasPhoto ? 270.0f : 310.0f) : low ? std::min(412.0f, room) : hasPhoto ? 384.0f : 444.0f;
     if (hasPhoto) {
         // A low screen: the text gives way first, down to a few lines, then the picture
-        const float least = 96.0f + bottomReserved + 64.0f;
+        const float least = header + bottomReserved + 64.0f;
         photoH = std::min(photoH, std::max(0.0f, room - least - 8.0f));
         cardH = std::min(cardH + photoH + 8.0f, std::max(cardH, room));
     }
@@ -1981,7 +1984,7 @@ void UiRenderer::renderDetailCard(ID2D1DeviceContext* dc, OverlayAppState& st, I
     float bodyH = 0.0f;
     bool grown = false;
     if (!writing && !vague) {
-        const float around = 96.0f + bottomReserved + (photoH >= 60.0f ? photoH + 8.0f : 0.0f) + (m->wnoteOwn.empty() ? 0.0f : 18.0f) + 4.0f;
+        const float around = header + bottomReserved + (photoH >= 60.0f ? photoH + 8.0f : 0.0f) + (m->wnoteOwn.empty() ? 0.0f : 18.0f) + 4.0f;
         const float most = std::max(cardH, room);
         bodyH = textHeight(body, m_fontDesc.Get(), cardW - 28.0f);
         if (around + bodyH > most) {
@@ -2034,8 +2037,14 @@ void UiRenderer::renderDetailCard(ID2D1DeviceContext* dc, OverlayAppState& st, I
 
     m_brush->SetColor(rgba(0xFFFFFF, 1.0f));
     const auto& title = m->displayTitle();
-    dc->DrawText(title.c_str(), static_cast<UINT32>(title.size()), m_fontTitle.Get(),
+    dc->DrawText(title.c_str(), static_cast<UINT32>(translated ? translated : title.size()), m_fontTitle.Get(),
                  D2D1::RectF(x0 + 34.0f, y + 16.0f, x1 - 24.0f, y + 38.0f), m_brush.Get());
+    if (translated) {
+        m_brush->SetColor(rgba(0xC8D6EA, 1.0f));
+        dc->DrawText(m->wtitle.c_str(), static_cast<UINT32>(m->wtitle.size()), m_fontSmall.Get(),
+                     D2D1::RectF(x0 + 34.0f, y + 40.0f, x1, y + 56.0f), m_brush.Get());
+        y += 17.0f;
+    }
     y += 44.0f;
 
     double wx = 0, wy = 0;

@@ -2,6 +2,12 @@
 
 Le numéro apparaît dans `mods\ViceHook.log` à la ligne `Initializing LeonidaNativeMap v…`. Jusqu'à la `1.0.0-fr.14`, il reprenait celui du projet d'origine suivi de `-fr.N` ; depuis, les versions sont numérotées `1.1`, `1.2`, `1.3`…
 
+## 1.51 — 30 décembre 2026
+
+- **Avec ViceHook seul, des icônes ne disparaissent plus de la carte en pause quand on s'en approche** (mini-carte sur « Repères du jeu ») : coffres jaunes, magazines, sports, commerces… Le jeu n'y dessine rien de visible sur la carte ; l'icône du mod reste maintenant affichée. Avec VISE, rien ne change. Merci à [hbrar0066](https://github.com/hbrar0066) (issue 42).
+- **Le menu du mod ne se rouvre plus tout seul en quittant le menu pause**, quel que soit l'onglet (VISE). Par [BJ-Hawk](https://github.com/BJ-Hawk) (pull request 40).
+- **En arabe, le nom anglais est écrit à côté du nom arabe** pour les lieux, les personnes et les marques ; sur la fiche, il est en dessous. Les 29 quartiers sont traduits. Par [hasanmdaraty](https://github.com/hasanmdaraty) (pull request 41).
+
 ## 1.50 — 29 décembre 2026
 
 - **Des photos dans les fiches** : 36 marqueurs montrent maintenant l'endroit en image, surtout des cartes à collectionner et des lieux à scanner. Prises en jeu avec les relevés du mod, d'autres suivront. Votre propre photo passe toujours avant. Avec le cercle de recherche, la photo reste cachée tant que vous n'avez pas demandé l'endroit exact. Pas affichées sous PengVIn.

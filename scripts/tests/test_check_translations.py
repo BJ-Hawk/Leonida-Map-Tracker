@@ -115,6 +115,15 @@ class CheckTranslationsTest(unittest.TestCase):
         self.write("markers.es.json", json.dumps({"language": "es", "markers": {"77": {"title": "x"}}}))
         self.assert_error("unknown marker 77")
 
+    def test_districts(self):
+        self.write("districts.txt", "# name | places\nDowntown | 1 2\n")
+        self.write("markers.fr.json", json.dumps({"districts": {"Downtown": "Centre"}}))
+        self.assertEqual(self.run_check()[1], [])
+        self.write("markers.fr.json", json.dumps({"districts": {"Dowtown": "Centre"}}))
+        self.assert_error("unknown district Dowtown")
+        self.write("markers.fr.json", json.dumps({"districts": []}))
+        self.assert_error("must be an object")
+
     def test_markers_known_id_pass(self):
         self.write("markers.es.json", json.dumps({"language": "es", "markers": {"5": {"title": "Reloj de oro"}}}))
         _, errors = self.run_check()

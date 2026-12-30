@@ -332,6 +332,7 @@ struct OverlayAppState {
     std::unordered_map<uint64_t, float> gameBlipTargetZs;  // markerId -> resolved 3D blip Z from last publication
     uint64_t gameBlipRevision = 0;
     std::unordered_set<uint64_t> gamePinIds;
+    std::unordered_set<uint64_t> dotPinIds;  // among them, those without a picture (GamePin::dot)
     std::unordered_set<uint64_t> overflowPinIds;
     size_t hiddenByLimit = 0;
     PausePinSelection pauseSelection;
@@ -452,6 +453,7 @@ struct OverlayAppState {
         ++gameBlipRevision;
         verifyOwners = true;
         gamePinIds.clear();
+        dotPinIds.clear();
         gameBlipSpots.clear();
         gameBlipSpotZs.clear();
         gamePinIds.reserve(pins.size());
@@ -459,6 +461,7 @@ struct OverlayAppState {
         gameBlipSpotZs.reserve(pins.size());
         for (const auto& pin : pins) {
             gamePinIds.insert(pin.markerId);
+            if (pin.dot) dotPinIds.insert(pin.markerId);
             gameBlipSpots.emplace_back(pin.x, pin.y);
             const auto zit = gameBlipTargetZs.find(pin.markerId);
             gameBlipSpotZs.push_back(zit != gameBlipTargetZs.end()
@@ -472,7 +475,8 @@ struct OverlayAppState {
         const bool managed = nativePauseMap() && !drawMissingPins;
         if (!managed && gamePinIds.empty()) return PinLayer::Overlay;
         const auto id = std::hash<std::string>{}(m.progressKey);
-        if (gamePinIds.contains(id)) return PinLayer::Game;
+        // Nothing is seen there on the pause map: the mod's icon stays (#42)
+        if (gamePinIds.contains(id)) return !managed && dotPinIds.contains(id) ? PinLayer::Overlay : PinLayer::Game;
         if (waitingPins) {
             const auto* p = pauseSelection.point(pauseSelection.indexFor(id));
             if (p && p->waiting) return PinLayer::Overlay;
@@ -481,8 +485,13 @@ struct OverlayAppState {
                                                                : overflowPinIds.contains(id)))) return PinLayer::Overlay;
         return PinLayer::Hidden;
     }
-    bool underGameBlip(const Marker& m) const {
+    // The mod's own icon is not drawn for this marker
+    bool gameDraws(const Marker& m) const {
         return pinLayer(m) != PinLayer::Overlay;
+    }
+    // The game has a blip there, its card can open on it: a dot counts too
+    bool underGameBlip(const Marker& m) const {
+        return gameDraws(m) || (!dotPinIds.empty() && dotPinIds.contains(std::hash<std::string>{}(m.progressKey)));
     }
 
     // Control Menu & Interaction State (pure Keyboard & Mouse)

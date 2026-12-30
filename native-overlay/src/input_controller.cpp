@@ -1426,7 +1426,7 @@ void InputController::activateMenuRow(OverlayAppState& st, SharedBridge& bridge,
         } else if (st.startDistrictFocus(row.progressIdx)) {
             wchar_t buf[200];
             std::swprintf(buf, 200, tr(st, "input.progress_left_d"), st.districtCounts()[row.progressIdx].left);
-            st.showToast(st.data.districts[row.progressIdx].wname + buf, 4.0);
+            st.showToast(st.data.districts[row.progressIdx].displayName() + buf, 4.0);
         } else {
             st.showToast(tr(st, "input.district_done"), 3.0);
         }
@@ -1454,7 +1454,8 @@ void updatePinFade(OverlayAppState& st, double dt) {
 
 bool InputController::takeLocalMenuKey(const OverlayAppState& st, const PlayerTelemetry& tel) {
     if (!m_waysMenu.take(KeyWays::Own, st.animTime)) return false;
-    if (st.viseFound && st.nativeMap.active) m_mapMenuTick = tel.tickCount;
+    // Scripts can stop on any pause tab, even before gamePaused becomes true.
+    if (st.viseFound) m_localMenuTick = tel.tickCount;
     return true;
 }
 
@@ -1484,14 +1485,14 @@ void InputController::updateFrame(OverlayAppState& st, SharedBridge& bridge, con
     }
 
     // 1. Handle keyboard requests queued from ViceHook keyboard handler
-    // VISE queues map key presses until scripts resume. Drain copies of a key we already
+    // VISE queues key presses until scripts resume. Drain copies of a key we already
     // handled locally through the first resumed tick, even if the overlay skipped frames.
-    if (bridge.toggleMenuRequested.exchange(false) && !m_mapMenuTick &&
+    if (bridge.toggleMenuRequested.exchange(false) && !m_localMenuTick &&
         m_waysMenu.take(KeyWays::ViceHook, st.animTime)) {
         if (st.menuOpen) finishSetup(st);
         if (m_onToggleMenu) m_onToggleMenu(!st.menuOpen);
     }
-    if (m_mapMenuTick && tel.tickCount > *m_mapMenuTick + 1) m_mapMenuTick.reset();
+    if (m_localMenuTick && tel.tickCount > *m_localMenuTick + 1) m_localMenuTick.reset();
     // Only on the map, as the route key: under VISE a press made on the map comes through ViceHook again once the
     // map has closed, and would hide the markers the overlay's own reading had just shown. While playing, the
     // overlay reads the key itself.

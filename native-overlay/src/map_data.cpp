@@ -549,7 +549,10 @@ bool MapDataStore::loadDistricts(const std::filesystem::path& path) {
 }
 
 void MapDataStore::applyDistrictLanguage(const std::string& code) {
-    for (auto& d : districts) d.wnameLocal.clear();
+    for (auto& d : districts) {
+        const auto it = m_districtNames.find(d.name);
+        d.wnameLocal = it != m_districtNames.end() ? it->second : std::wstring();
+    }
     if (code != "zh") return;
     static const std::pair<const char*, const wchar_t*> kDistrictsZh[] = {
         {"Port Gellhorn", L"盖尔霍恩港"},
@@ -584,7 +587,7 @@ void MapDataStore::applyDistrictLanguage(const std::string& code) {
     };
     for (auto& d : districts) {
         for (const auto& [en, zh] : kDistrictsZh) {
-            if (d.name == en) {
+            if (d.name == en && d.wnameLocal.empty()) {
                 d.wnameLocal = zh;
                 break;
             }
@@ -859,16 +862,6 @@ static void clearLocalTexts(Dataset& ds) {
     }
 }
 
-static void applyDistrictOverridesFromJson(std::vector<MapDataStore::District>& districts, const Json& root) {
-    const Json* dNames = root.get("districts");
-    if (!dNames || !dNames->isObject()) return;
-    for (auto& d : districts) {
-        if (const Json* t = dNames->get(d.name); t && t->isString()) {
-            d.wnameLocal = MapDataStore::utf8ToWide(t->str);
-        }
-    }
-}
-
 static void applyGamerskyPart(Dataset& gamersky, const Json& root, bool onlyMissing = false) {
     if (const Json* part = root.get("gamersky"); part && part->isObject()) {
         applyTexts(gamersky, *part, onlyMissing);
@@ -890,6 +883,7 @@ bool MapDataStore::applyMarkerLanguage(const std::filesystem::path& dataDir, con
     m_markerLangCode = code;
     clearLocalTexts(mapgenie);
     clearLocalTexts(gamersky);
+    m_districtNames.clear();
     applyDistrictLanguage(code);
     const bool isZh = !code.empty() && code.rfind("zh", 0) == 0;
     foldGamersky = !code.empty() && !isZh;
@@ -900,7 +894,10 @@ bool MapDataStore::applyMarkerLanguage(const std::filesystem::path& dataDir, con
     const bool found = readMarkerTexts(dataDir, code, root);
     if (found) {
         applyTexts(mapgenie, root);
-        applyDistrictOverridesFromJson(districts, root);
+        if (const Json* names = root.get("districts")) {
+            for (const auto& [name, text] : names->obj) if (text.isString()) m_districtNames[name] = utf8ToWide(text.str);
+        }
+        applyDistrictLanguage(code);
     }
     if (isZh) {
         if (found) applyGamerskyPart(gamersky, root);

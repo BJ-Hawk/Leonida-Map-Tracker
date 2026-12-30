@@ -4867,17 +4867,34 @@ int main(int argc, char** argv) {
             wchar_t coords[96];
             std::swprintf(coords, 96, st.texts.text("ui.coords_0f_0f_ls"), 240.0, -2468.0, L"x");
             CHECK(std::wstring(coords).find(L"\x202A" L"240, -2468\x202C") != std::wstring::npos);
-            for (const char* key : {"mg:1099645", "mg:1089713", "mg:1091187", "mg:1090268"}) {
+            for (const char* key : {"mg:1099645", "mg:1089713", "mg:1091187", "mg:1090268", "mg:919045", "mg:1091741", "mg:919560"}) {
                 st.pinnedMarker = st.data.refOf(key);
                 CHECK(st.pinnedMarker.valid());
                 ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
                 saveShot(d2dCtx.Get(), rt.Get(), std::string("arabe-fiche-") + (key + 3));
             }
+            {
+                const int look = st.cfg.iconStyle;  // the second name must be read on every theme
+                for (int s = 0; s < lmap::kUiLooks; ++s) {
+                    st.cfg.iconStyle = s;
+                    st.pinnedMarker = st.data.refOf("mg:919045");
+                    ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
+                    saveShot(d2dCtx.Get(), rt.Get(), "arabe-theme-" + std::to_string(s));
+                }
+                st.cfg.iconStyle = look;
+            }
+            const auto* both = st.data.getMarker(st.data.refOf("mg:919045"));
+            CHECK(both->translatedPart() > 10 && both->displayTitle().substr(both->translatedPart()) == L" (" + both->wtitle + L")");
+            const auto savedQuery = st.searchW;
+            st.searchW = L"Gellhorn Raceway";  // long names, found by the English one too
             for (const auto tab : {lmap::MenuTab::Filters, lmap::MenuTab::Search, lmap::MenuTab::Progress, lmap::MenuTab::Settings}) {
                 st.activeTab = tab;
+                if (tab == lmap::MenuTab::Search) st.showToast(st.data.getMarker(st.data.refOf("mg:919045"))->displayTitle());
                 ui.render(d2dCtx.Get(), st, icons, tel, 1920.0f, 1080.0f);
                 saveShot(d2dCtx.Get(), rt.Get(), "arabe-onglet-" + std::to_string(static_cast<int>(tab)));
             }
+            st.toastTimer = 0.0;
+            st.searchW = savedQuery;
             st.activeTab = savedTab;
             st.pinnedMarker = savedPin;
             st.cfg.source = savedSource;
@@ -5134,6 +5151,15 @@ int main(int argc, char** argv) {
                     lookFrom(0.062f);
                     CHECK(st.districtNamesDrawn > 15);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map");
+                    st.setLanguage("ar");  // both names, from markers.ar.json
+                    CHECK(std::all_of(st.data.districts.begin(), st.data.districts.end(), [](const auto& d) {
+                        return d.displayName().size() > d.wname.size() + 3 && d.displayName().ends_with(L" (" + d.wname + L")");
+                    }));
+                    lookFrom(1.080f / 5.7f);
+                    CHECK(st.districtNamesDrawn > 5);
+                    saveShot(d2dCtx.Get(), rt.Get(), "arabe-quartiers");
+                    st.setLanguage("fr");
+                    CHECK(st.data.districts[0].displayName() == st.data.districts[0].wname);
                     lookFrom(1.080f / 5.7f);  // the game's own farthest view: 5.7 km from top to bottom
                     CHECK(st.districtNamesDrawn > 5);
                     saveShot(d2dCtx.Get(), rt.Get(), "districts_map_farthest");
@@ -5294,6 +5320,41 @@ int main(int argc, char** argv) {
         frame(33, true);   // a fresh gameplay tap still works
         CHECK(view->menuOpen);
         std::puts("[PASS] A replayed map key cannot reopen the menu in gameplay");
+
+        view->gamePaused = true;  // another pause tab, with no map
+        frame(34, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        frame(34, false);
+        view->gamePaused = false;
+        frame(35, true);
+        CHECK(!view->menuOpen && !bridge.toggleMenuRequested);
+        frame(36, false);
+        frame(37, true);
+        CHECK(view->menuOpen);
+
+        // The key can arrive before the first 250 ms of stalled telemetry mark the game paused.
+        frame(38, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        view->gamePaused = true;
+        frame(38, false);
+        view->gamePaused = false;
+        frame(48, true);   // the overlay missed the first few resumed ticks
+        CHECK(!view->menuOpen && !bridge.toggleMenuRequested);
+        frame(49, true);
+        CHECK(view->menuOpen);
+        std::puts("[PASS] Leaving any pause tab drains the delayed VISE menu key once");
+
+        view->viseFound = false;
+        view->gamePaused = true;
+        frame(50, false);
+        input.onKeyDown(*view, bridge, player, view->cfg.menuKey);
+        CHECK(!view->menuOpen);
+        view->gamePaused = false;
+        frame(51, true);
+        CHECK(view->menuOpen);
+        std::puts("[PASS] The pause replay guard leaves standalone ViceHook input alone");
     }
 
     {
@@ -6336,6 +6397,15 @@ int main(int argc, char** argv) {
             st.menuOpen = false;
             st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0, 0.0}});
             CHECK(st.underGameBlip(*st.data.getMarker(pinned)) && !st.underGameBlip(*st.data.getMarker(other)));
+            CHECK(st.gameDraws(*st.data.getMarker(pinned)));
+            // A blip that is only a dot: the mod's icon is drawn, the rest is as over any blip (#42)
+            st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0f, 0.0f, true}});
+            CHECK(!st.gameDraws(*st.data.getMarker(pinned)) && st.underGameBlip(*st.data.getMarker(pinned)));
+            CHECK(!st.underGameBlip(*st.data.getMarker(other)));
+            input.onMouseMove(st, 600.0f, 385.0f);
+            CHECK(st.hoveredMarker == pinned);
+            st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0, 0.0}});
+            CHECK(st.gameDraws(*st.data.getMarker(pinned)));
             input.onMouseMove(st, 600.0f, 385.0f);
             CHECK(st.hoveredMarker == pinned);
             st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f, false, gameUi);

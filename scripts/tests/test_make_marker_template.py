@@ -44,10 +44,12 @@ class MakeTemplateTest(unittest.TestCase):
         (self.dir / "markers.es.json").write_text(json.dumps({
             "language": "es", "categories": {"Watch": "Reloj"},
             "markers": {"5": {"title": "Reloj de oro"}, "999": {"title": "gone"}},
+            "districts": {"Downtown": "Centro"},
             "gamersky": {"markers": {"900": {"title": "Huevo"}}}}), encoding="utf-8")
         self.assertEqual(make_marker_template.main(["es", "--data", str(self.dir)]), 0)
         data = self.read("es")
         self.assertEqual(data["categories"], {"Watch": "Reloj"})
+        self.assertEqual(data["districts"], {"Downtown": "Centro"})
         self.assertEqual(data["markers"]["5"]["title"], "Reloj de oro")
         self.assertEqual(data["markers"]["5"]["desc"], "On the table")
         self.assertNotIn("999", data["markers"])  # marker no longer in the data

@@ -41,6 +41,7 @@ class BlipTracker {
         std::string label;           // home title, also kept current while this slot is on loan
         std::string publishedLabel;  // last successful write to the VISE key
         bool spare = false;
+        bool dot = false;  // SharedBridge::GamePin
 
         void initLabel(uint32_t key, const std::string& name) {
             labelKey = key;
@@ -235,7 +236,7 @@ public:
 
     void track(uint64_t marker, uint64_t appearance, const vh::Vector3& pos, int pin, int area = 0,
                uint32_t ownStyle = 0, LiveMapPin live = {}, uint32_t labelKey = 0,
-               const std::string& label = {}, bool spare = false) {
+               const std::string& label = {}, bool spare = false, bool dot = false) {
         if (!pin && !area) return;
         invalidatePan();
         if (area == pin) area = 0;
@@ -257,6 +258,7 @@ public:
         it->displayed = marker;
         it->initLabel(labelKey, label);
         it->spare = spare;
+        it->dot = dot;
         if (pin && !area) it->live = live;
         ++reservations[marker];
         if (pin) handles.emplace(pin, it);
@@ -736,7 +738,7 @@ public:
         pins.reserve(entries.size());
         for (const auto& e : entries) {
             if (e.pin.id && !(e.live.slot && !e.live.current) && (!e.spare || e.displayed != e.marker))
-                pins.push_back({e.displayed, e.displayX, e.displayY});
+                pins.push_back({e.displayed, e.displayX, e.displayY, e.dot});
         }
         return pins;
     }
