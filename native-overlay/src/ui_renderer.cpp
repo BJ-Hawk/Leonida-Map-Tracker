@@ -545,7 +545,8 @@ static void projectCandidates(OverlayAppState& st, const Dataset& ds, const std:
             ? projectIndexedPin(st, ds, i, indices[i], margin, pin)
             : projectMapPin(st, ds, i, margin, pin);
         if (layer == OverlayAppState::PinLayer::Hidden) continue;
-        if (!st.mapMask.hidesPin(pin.sx, pin.sy, layer != OverlayAppState::PinLayer::Overlay)) st.visiblePins.push_back(pin);
+        const bool blip = layer != OverlayAppState::PinLayer::Overlay || (!st.dotPinIds.empty() && st.underGameBlip(ds.markers[i]));
+        if (!st.mapMask.hidesPin(pin.sx, pin.sy, blip)) st.visiblePins.push_back(pin);
         if (layer == OverlayAppState::PinLayer::Overlay)
             draw(ds, ds.markers[i], pin.ref, pin.sx, pin.sy, pin.collected);
     }
@@ -663,7 +664,7 @@ void UiRenderer::renderNativeMapPins(ID2D1DeviceContext* dc, OverlayAppState& st
 
     // Draw Hovered marker & tooltip on top
     if (st.hoveredMarker.valid() && st.hoveredMarker != st.pinnedMarker) {
-        if (const Marker* m = st.data.getMarker(st.hoveredMarker); m && !st.underGameBlip(*m)) {
+        if (const Marker* m = st.data.getMarker(st.hoveredMarker); m && !st.gameDraws(*m)) {
             float sx = 0, sy = 0;
             if (st.projectPausePin(*m, sx, sy)) {
                 const Category* cat = st.data.getCategory(st.hoveredMarker);
@@ -691,7 +692,7 @@ void UiRenderer::renderNativeMapPins(ID2D1DeviceContext* dc, OverlayAppState& st
         if (const Marker* m = st.data.getMarker(st.pinnedMarker)) {
             float sx = 0, sy = 0;
             if (st.projectPausePin(*m, sx, sy)) {
-                const bool gameIcon = st.underGameBlip(*m);
+                const bool gameIcon = st.gameDraws(*m);
                 // Overlay normally projects to the ground. A published Game blip is already raised.
                 if (gameIcon && !st.nativePauseMap()) sy -= st.viewH * MapPinView::anchorLift;
                 bool onScreen = (sx >= 16.0f && sx <= st.viewW - 16.0f && sy >= 16.0f && sy <= st.viewH - 16.0f);

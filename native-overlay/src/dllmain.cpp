@@ -1687,12 +1687,13 @@ void scriptLoop() {
                                      !view.visible && g_bridge.liveNearest.contains(target.markerId)) ||
                         view.visible) g_bridge.livePending.store(true);
                 }
+                const bool setSprite = handle && !ownStyle && target.sprite != 0 && hasBlipSprite;
+                const bool pictured = custom || setSprite;  // else a dot: the overlay keeps its own icon
                 // Track even a lone circle so it can be retired if both styles failed.
                 g_blips.track(target.markerId, target.id, pos, handle, area, ownStyle, live,
-                              liveLabel, target.name);
+                              liveLabel, target.name, false, !pictured);
                 const bool exists = handle != 0;
                 if (exists) pinsChanged = true;
-                const bool setSprite = exists && !ownStyle && target.sprite != 0 && hasBlipSprite;
                 if (setSprite) {
                     vh::invoke<void>(ID_SET_BLIP_SPRITE, static_cast<uint64_t>(static_cast<uint32_t>(handle)),
                                      static_cast<uint64_t>(target.sprite), static_cast<uint64_t>(1));

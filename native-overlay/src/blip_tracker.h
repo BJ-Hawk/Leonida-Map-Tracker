@@ -40,6 +40,7 @@ class BlipTracker {
         uint32_t labelKey = 0;
         std::string label;
         bool spare = false;
+        bool dot = false;  // SharedBridge::GamePin
     };
     // Keep references stable across additions and removals. The two indexes
     // avoid a scan per ADD, even when replacing a full map's worth of pins.
@@ -228,7 +229,7 @@ public:
 
     void track(uint64_t marker, uint64_t appearance, const vh::Vector3& pos, int pin, int area = 0,
                uint32_t ownStyle = 0, LiveMapPin live = {}, uint32_t labelKey = 0,
-               const std::string& label = {}, bool spare = false) {
+               const std::string& label = {}, bool spare = false, bool dot = false) {
         if (!pin && !area) return;
         invalidatePan();
         if (area == pin) area = 0;
@@ -251,6 +252,7 @@ public:
         it->labelKey = labelKey;
         it->label = label;
         it->spare = spare;
+        it->dot = dot;
         if (pin && !area) it->live = live;
         ++reservations[marker];
         if (pin) handles.emplace(pin, it);
@@ -701,7 +703,7 @@ public:
         pins.reserve(entries.size());
         for (const auto& e : entries) {
             if (e.pin.id && !(e.live.slot && !e.live.current) && (!e.spare || e.displayed != e.marker))
-                pins.push_back({e.displayed, e.displayX, e.displayY});
+                pins.push_back({e.displayed, e.displayX, e.displayY, e.dot});
         }
         return pins;
     }

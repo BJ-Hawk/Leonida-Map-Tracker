@@ -6392,6 +6392,15 @@ int main(int argc, char** argv) {
             st.menuOpen = false;
             st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0, 0.0}});
             CHECK(st.underGameBlip(*st.data.getMarker(pinned)) && !st.underGameBlip(*st.data.getMarker(other)));
+            CHECK(st.gameDraws(*st.data.getMarker(pinned)));
+            // A blip that is only a dot: the mod's icon is drawn, the rest is as over any blip (#42)
+            st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0f, 0.0f, true}});
+            CHECK(!st.gameDraws(*st.data.getMarker(pinned)) && st.underGameBlip(*st.data.getMarker(pinned)));
+            CHECK(!st.underGameBlip(*st.data.getMarker(other)));
+            input.onMouseMove(st, 600.0f, 385.0f);
+            CHECK(st.hoveredMarker == pinned);
+            st.setGamePins({{std::hash<std::string>{}(st.data.getMarker(pinned)->progressKey), 0.0, 0.0}});
+            CHECK(st.gameDraws(*st.data.getMarker(pinned)));
             input.onMouseMove(st, 600.0f, 385.0f);
             CHECK(st.hoveredMarker == pinned);
             st.mapMask = lmap::PauseMapMask::layout(1920.0f, 1080.0f, false, gameUi);
