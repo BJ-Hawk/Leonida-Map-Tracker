@@ -41,6 +41,12 @@ class BlipTracker {
         std::string label;           // home title, also kept current while this slot is on loan
         std::string publishedLabel;  // last successful write to the VISE key
         bool spare = false;
+
+        void initLabel(uint32_t key, const std::string& name) {
+            labelKey = key;
+            label = name;
+            if (key) publishedLabel = name;
+        }
     };
     // Keep references stable across additions and removals. The two indexes
     // avoid a scan per ADD, even when replacing a full map's worth of pins.
@@ -249,9 +255,7 @@ public:
         const auto it = std::prev(entries.end());
         it->style = ownStyle;
         it->displayed = marker;
-        it->labelKey = labelKey;
-        it->label = label;
-        if (labelKey) it->publishedLabel = label;
+        it->initLabel(labelKey, label);
         it->spare = spare;
         if (pin && !area) it->live = live;
         ++reservations[marker];
